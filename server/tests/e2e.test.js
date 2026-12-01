@@ -20,6 +20,7 @@ const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'squadup-e2e-'));
 const OWNER = { email: 'owner-e2e@squadup.test', password: 'OwnerPass!2345' };
 
 let passed = 0;
+let serverLog = '';
 const failures = [];
 
 function ok(condition, label, detail) {
@@ -144,20 +145,19 @@ async function startServer() {
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  let log = '';
   server.stdout.on('data', (chunk) => {
-    log += chunk.toString();
+    serverLog += chunk.toString();
   });
   server.stderr.on('data', (chunk) => {
-    log += chunk.toString();
+    serverLog += chunk.toString();
   });
   try {
     await waitForReady();
   } catch (err) {
-    console.error('--- server output ---\n' + log.slice(-4000));
+    console.error('--- server output ---\n' + serverLog.slice(-4000));
     throw err;
   }
-  return log;
+  return serverLog;
 }
 
 async function stopServer() {
@@ -585,6 +585,8 @@ main()
     if (failures.length) {
       console.log('\nFailures:');
       for (const failure of failures) console.log(` - ${failure}`);
+      console.log('\n--- server log tail ---');
+      console.log(serverLog.slice(-3000));
       process.exit(1);
     }
     process.exit(0);
