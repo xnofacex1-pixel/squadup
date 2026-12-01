@@ -88,6 +88,13 @@ export function Settings() {
       region: data.profile?.region || '',
       platform: data.profile?.platform || '',
       experience: data.profile?.experience || '',
+      steamUsername: data.profile?.steamUsername || '',
+      steamUrl: data.profile?.steamUrl || '',
+      vrHeadset: data.profile?.vrHeadset || '',
+      playStyle: data.profile?.playStyle || '',
+      language: data.profile?.language || '',
+      consoleIds: data.profile?.consoleIds || {},
+      availability: data.profile?.availability || [],
     });
     setPrivacy(data.privacy || {});
     setNotifications(data.notifications || {});
@@ -107,6 +114,47 @@ export function Settings() {
       setSaving(false);
     }
   };
+
+  /* Profile fields are validated and stored by PATCH /users/me; the settings
+     endpoint only persists privacy, appearance and notification preferences. */
+  const saveProfile = async () => {
+    setSaving(true);
+    try {
+      const res = await usersApi.updateMe({
+        displayName: profile.displayName,
+        bio: profile.bio,
+        region: profile.region || null,
+        platform: profile.platform || null,
+        experience: profile.experience || null,
+        steamUsername: profile.steamUsername || '',
+        steamUrl: profile.steamUrl || '',
+        vrHeadset: profile.vrHeadset || null,
+        playStyle: profile.playStyle || null,
+        language: profile.language || null,
+        consoleIds: profile.consoleIds || {},
+        availability: profile.availability || [],
+      });
+      if (res?.user) patchUser(res.user);
+      toast.success('Profile saved.');
+      await load();
+    } catch (err) {
+      toast.error(errorMessage(err, 'Could not save your profile.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const setConsoleId = (key, value) =>
+    setProfile((prev) => ({ ...prev, consoleIds: { ...(prev.consoleIds || {}), [key]: value } }));
+
+  const toggleSlot = (value) =>
+    setProfile((prev) => {
+      const list = prev.availability || [];
+      return {
+        ...prev,
+        availability: list.includes(value) ? list.filter((slot) => slot !== value) : [...list, value],
+      };
+    });
 
   const uploadAvatar = async (file) => {
     if (!file) return;
@@ -283,8 +331,112 @@ export function Settings() {
                     ))}
                   </Select>
                 </Field>
+                <div className="grid grid-2">
+                  <Field label="Steam username">
+                    <Input
+                      value={profile.steamUsername || ''}
+                      onChange={(event) => setProfile((prev) => ({ ...prev, steamUsername: event.target.value }))}
+                      maxLength={60}
+                      placeholder="Your Steam name"
+                    />
+                  </Field>
+                  <Field label="Steam profile link" hint="Must start with http:// or https://.">
+                    <Input
+                      value={profile.steamUrl || ''}
+                      onChange={(event) => setProfile((prev) => ({ ...prev, steamUrl: event.target.value }))}
+                      maxLength={300}
+                      placeholder="https://steamcommunity.com/id/you"
+                    />
+                  </Field>
+                </div>
+                <div className="grid grid-2">
+                  <Field label="VR headset">
+                    <Select
+                      value={profile.vrHeadset || ''}
+                      onChange={(event) => setProfile((prev) => ({ ...prev, vrHeadset: event.target.value }))}
+                    >
+                      <option value="">No VR / not set</option>
+                      {(meta?.vrHeadsets || []).map((headset) => (
+                        <option key={headset.value} value={headset.value}>
+                          {headset.label}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <Field label="Play style">
+                    <Select
+                      value={profile.playStyle || ''}
+                      onChange={(event) => setProfile((prev) => ({ ...prev, playStyle: event.target.value }))}
+                    >
+                      <option value="">Not set</option>
+                      {(meta?.playStyles || []).map((style) => (
+                        <option key={style.value} value={style.value}>
+                          {style.label}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                </div>
+                <Field label="Language">
+                  <Select
+                    value={profile.language || ''}
+                    onChange={(event) => setProfile((prev) => ({ ...prev, language: event.target.value }))}
+                  >
+                    <option value="">Not set</option>
+                    {(meta?.languages || []).map((language) => (
+                      <option key={language.value} value={language.value}>
+                        {language.label}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field
+                  label="Console usernames"
+                  hint="Only shown when you allow gaming IDs in Privacy."
+                >
+                  <div className="grid grid-2">
+                    <Input
+                      value={profile.consoleIds?.playstation || ''}
+                      onChange={(event) => setConsoleId('playstation', event.target.value)}
+                      maxLength={60}
+                      placeholder="PlayStation"
+                    />
+                    <Input
+                      value={profile.consoleIds?.xbox || ''}
+                      onChange={(event) => setConsoleId('xbox', event.target.value)}
+                      maxLength={60}
+                      placeholder="Xbox"
+                    />
+                    <Input
+                      value={profile.consoleIds?.switch || ''}
+                      onChange={(event) => setConsoleId('switch', event.target.value)}
+                      maxLength={60}
+                      placeholder="Nintendo Switch"
+                    />
+                    <Input
+                      value={profile.consoleIds?.steamdeck || ''}
+                      onChange={(event) => setConsoleId('steamdeck', event.target.value)}
+                      maxLength={60}
+                      placeholder="Steam Deck"
+                    />
+                  </div>
+                </Field>
+                <Field label="Play times" hint="When you are usually online.">
+                  <div className="chip-row">
+                    {(meta?.availabilitySlots || []).map((slot) => (
+                      <button
+                        type="button"
+                        key={slot.value}
+                        className={`chip ${(profile.availability || []).includes(slot.value) ? 'active' : ''}`}
+                        onClick={() => toggleSlot(slot.value)}
+                      >
+                        {slot.label}
+                      </button>
+                    ))}
+                  </div>
+                </Field>
                 <div className="row" style={{ justifyContent: 'flex-end' }}>
-                  <Button variant="primary" icon={Save} loading={saving} onClick={() => save({ profile })}>
+                  <Button variant="primary" icon={Save} loading={saving} onClick={saveProfile}>
                     Save profile
                   </Button>
                 </div>
