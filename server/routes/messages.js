@@ -52,7 +52,7 @@ const messageSelect = `SELECT m.*, u.username, u.display_name, u.avatar_url, u.s
  * Conversation list
  * ---------------------------------------------------------------- */
 
-router.get('/conversations', (req, res) => {
+router.get('/', (req, res) => {
   const q = String(req.query.q || '').trim().toLowerCase();
   let items = conversationsForUser(req.user.id, 60);
   if (q) {
@@ -94,7 +94,7 @@ router.post('/attachments', (req, res, next) => {
  * Create conversations
  * ---------------------------------------------------------------- */
 
-router.post('/conversations', rateLimit({ windowMs: 60_000, max: 30 }), (req, res) => {
+router.post('/', rateLimit({ windowMs: 60_000, max: 30 }), (req, res) => {
   const target = requireUserById(String(req.body?.userId || ''));
   if (target.id === req.user.id) fail(400, 'You cannot message yourself.');
   if (blockedEither(req.user.id, target.id)) fail(403, 'Messaging is not available with this player.');
@@ -146,7 +146,7 @@ router.post('/conversations', rateLimit({ windowMs: 60_000, max: 30 }), (req, re
   return res.status(201).json({ conversation: conversationSummary(row, req.user.id) });
 });
 
-router.post('/conversations/group', rateLimit({ windowMs: 60_000, max: 10 }), (req, res) => {
+router.post('/group', rateLimit({ windowMs: 60_000, max: 10 }), (req, res) => {
   const name = cleanText(req.body?.name || 'New group', { max: 80, field: 'Group name' }) || 'New group';
   const ids = Array.isArray(req.body?.userIds) ? [...new Set(req.body.userIds.map(String))] : [];
   const members = ids.filter((id) => id !== req.user.id).map((id) => requireUserById(id));
@@ -188,7 +188,7 @@ router.post('/conversations/group', rateLimit({ windowMs: 60_000, max: 10 }), (r
  * Single conversation
  * ---------------------------------------------------------------- */
 
-router.get('/conversations/:id', (req, res) => {
+router.get('/:id', (req, res) => {
   const conversation = requireConversation(req.params.id, req.user.id);
   const limit = Math.min(100, Math.max(10, Number.parseInt(req.query.limit, 10) || 50));
   const rows = db
@@ -203,7 +203,7 @@ router.get('/conversations/:id', (req, res) => {
   });
 });
 
-router.get('/conversations/:id/messages', (req, res) => {
+router.get('/:id/messages', (req, res) => {
   const conversation = requireConversation(req.params.id, req.user.id);
   const limit = Math.min(100, Math.max(10, Number.parseInt(req.query.limit, 10) || 50));
   const before = Number.parseInt(req.query.before, 10);
@@ -221,7 +221,7 @@ router.get('/conversations/:id/messages', (req, res) => {
   });
 });
 
-router.post('/conversations/:id/messages', rateLimit({ windowMs: 10_000, max: 25 }), (req, res) => {
+router.post('/:id/messages', rateLimit({ windowMs: 10_000, max: 25 }), (req, res) => {
   const conversation = requireConversation(req.params.id, req.user.id);
   const body = cleanText(req.body?.body || '', { max: 4000, field: 'Message' });
   const attachmentUrl = req.body?.attachmentUrl ? cleanText(req.body.attachmentUrl, { max: 400, field: 'Attachment' }) : null;
@@ -273,7 +273,7 @@ router.post('/conversations/:id/messages', rateLimit({ windowMs: 10_000, max: 25
   res.status(201).json({ message: dto });
 });
 
-router.post('/conversations/:id/read', (req, res) => {
+router.post('/:id/read', (req, res) => {
   const conversation = requireConversation(req.params.id, req.user.id);
   db.prepare('UPDATE conversation_members SET last_read_at = ? WHERE conversation_id = ? AND user_id = ?').run(
     now(),
@@ -283,7 +283,7 @@ router.post('/conversations/:id/read', (req, res) => {
   res.json({ ok: true });
 });
 
-router.post('/conversations/:id/typing', (req, res) => {
+router.post('/:id/typing', (req, res) => {
   const conversation = requireConversation(req.params.id, req.user.id);
   const members = db
     .prepare('SELECT user_id FROM conversation_members WHERE conversation_id = ? AND user_id <> ?')
@@ -300,7 +300,7 @@ router.post('/conversations/:id/typing', (req, res) => {
   res.json({ ok: true });
 });
 
-router.delete('/conversations/:id', (req, res) => {
+router.delete('/:id', (req, res) => {
   const conversation = requireConversation(req.params.id, req.user.id);
   if (conversation.type === 'dm') {
     db.prepare('DELETE FROM conversation_members WHERE conversation_id = ? AND user_id = ?').run(conversation.id, req.user.id);
@@ -313,6 +313,26 @@ router.delete('/conversations/:id', (req, res) => {
     db.prepare('DELETE FROM conversations WHERE id = ?').run(conversation.id);
   }
   return res.json({ ok: true });
+});
+
+router.delete('/:id/messages/:messageId', (req, res) => {
+  const conversation = requireConversation(req.params.id, req.user.id);
+  const message = db
+    .prepare('SELECT * FROM messages WHERE id = ? AND conversation_id = ?')
+    .get(req.params.messageId, conversation.id);
+  if (!message) fail(404, 'Message not found.');
+  if (message.sender_id !== req.user.id && !['owner', 'admin'].includes(req.user.role)) {
+    fail(403, 'You can only delete your own messages.');
+  }
+  db.prepare('UPDATE messages SET deleted = 1, body = NULL, attachment_url = NULL WHERE id = ?').run(message.id);
+  for (const member of db.prepare('SELECT user_id FROM conversation_members WHERE conversation_id = ?').all(conversation.id)) {
+    sendToUser(member.user_id, {
+      type: 'message:deleted',
+      conversationId: conversation.id,
+      messageId: message.id,
+    });
+  }
+  res.json({ ok: true });
 });
 
 router.delete('/messages/:id', (req, res) => {

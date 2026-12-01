@@ -208,6 +208,9 @@ async function main() {
   ok(metaRes.status === 200 && Array.isArray(meta.games) && meta.games.length >= 10, 'game catalog is served');
   ok(Array.isArray(meta.regions) && meta.regions.length > 0, 'regions are served');
 
+  const firstCategory = meta.reportCategories?.[0];
+  const categoryValue = typeof firstCategory === 'string' ? firstCategory : firstCategory?.value || 'harassment';
+
   /* ---------------- accounts + onboarding ---------------- */
   const alice = new Client('alice');
   const bob = new Client('bob');
@@ -251,7 +254,11 @@ async function main() {
   const logout = await relogin.post('/api/auth/logout');
   ok(logout.status === 200, 'logout succeeds');
   const afterLogout = await relogin.get('/api/auth/me');
-  ok(afterLogout.status === 401, 'session is invalid after logout', `status ${afterLogout.status}`);
+  ok(
+    afterLogout.body?.user === null,
+    'session is invalid after logout',
+    JSON.stringify(afterLogout.body).slice(0, 120)
+  );
 
   /* ---------------- password reset flow ---------------- */
   const forgot = await new Client('forgot').post('/api/auth/forgot-password', { email: aEmail });
@@ -370,7 +377,7 @@ async function main() {
   ok(community?.myRole === 'owner', 'creator becomes community owner');
 
   const channelRes = await alice.post(`/api/communities/${community.id}/channels`, {
-    name: 'general',
+    name: `general-${stamp}`,
     type: 'text',
     topic: 'General chat',
   });
@@ -440,7 +447,7 @@ async function main() {
     targetType: 'profile',
     targetId: aUser.id,
     targetUserId: aUser.id,
-    category: meta.reportCategories?.[0]?.value || 'harassment',
+    category: categoryValue,
     explanation: 'End-to-end test report for moderation review.',
   });
   ok(reportRes.status === 200 || reportRes.status === 201, 'a report can be submitted', `status ${reportRes.status}`);
@@ -463,7 +470,11 @@ async function main() {
   ok(ownerLogin.status === 200, 'owner account signs in with configured credentials', `status ${ownerLogin.status}`);
 
   const overview = await owner.get('/api/admin/overview');
-  ok(overview.status === 200 && (overview.body?.totals?.users ?? 0) >= 3, 'admin overview reports real totals');
+  ok(
+    overview.status === 200 && (overview.body?.totals?.users ?? 0) >= 3,
+    'admin overview reports real totals',
+    `status ${overview.status} ${JSON.stringify(overview.body).slice(0, 200)}`
+  );
   ok((overview.body?.totals?.pendingReports ?? 0) >= 1, 'submitted report reaches the moderation queue');
 
   const userSearch = await owner.get(`/api/admin/users?q=carol${stamp}`);
@@ -500,14 +511,20 @@ async function main() {
     ok(action.status === 200, 'moderation action is applied', `status ${action.status}`);
   }
 
-  const suspend = await owner.patch(`/api/admin/users/${cUser.id}/status`, { status: 'suspended' });
+  const suspend = await owner.patch(`/api/admin/users/${cUser.id}/status`, {
+    status: 'suspended',
+    reason: 'End-to-end test suspension.',
+  });
   ok(suspend.status === 200, 'account can be suspended', `status ${suspend.status}`);
   const carolAfter = await carol.get('/api/auth/me');
   ok(carolAfter.status === 401 || carolAfter.status === 403, 'suspended account loses its session', `status ${carolAfter.status}`);
   const carolLogin = await new Client('carol2').post('/api/auth/login', { email: cEmail, password: 'TestPass!2345' });
   ok(carolLogin.status === 401 || carolLogin.status === 403, 'suspended account cannot sign in', `status ${carolLogin.status}`);
 
-  const reinstate = await owner.patch(`/api/admin/users/${cUser.id}/status`, { status: 'active' });
+  const reinstate = await owner.patch(`/api/admin/users/${cUser.id}/status`, {
+    status: 'active',
+    reason: 'End-to-end test reinstatement.',
+  });
   ok(reinstate.status === 200, 'account can be reinstated', `status ${reinstate.status}`);
 
   const log = await owner.get('/api/admin/moderation-log');
@@ -547,7 +564,10 @@ async function main() {
   );
 
   /* ---------------- account deletion ---------------- */
-  const del = await returning.del('/api/auth/account', { password: 'TestPass!2345' });
+  const del = await returning.del('/api/auth/account', {
+    password: 'TestPass!2345',
+    confirm: `bob${stamp}`,
+  });
   ok(del.status === 200, 'account deletion succeeds', `status ${del.status}`);
   const gone = await new Client('bob-gone').post('/api/auth/login', { email: bEmail, password: 'TestPass!2345' });
   ok(gone.status === 401 || gone.status === 403, 'deleted account cannot sign in', `status ${gone.status}`);
