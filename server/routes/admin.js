@@ -27,7 +27,7 @@ router.get('/overview', (req, res) => {
   const weekAgo = now() - 7 * 24 * 60 * 60 * 1000;
   const totals = {
     users: db.prepare('SELECT COUNT(*) AS c FROM users WHERE deleted_at IS NULL').get().c,
-    activeUsers: db.prepare('SELECT COUNT(*) AS c FROM users WHERE deleted_at IS NULL AND last_seen_at > ?').get(weekAgo).c,
+    activeUsers: db.prepare('SELECT COUNT(*) AS c FROM users WHERE deleted_at IS NULL AND last_seen > ?').get(weekAgo).c,
     newUsers: db.prepare('SELECT COUNT(*) AS c FROM users WHERE created_at > ?').get(weekAgo).c,
     squads: db.prepare('SELECT COUNT(*) AS c FROM squads').get().c,
     communities: db.prepare('SELECT COUNT(*) AS c FROM communities').get().c,
@@ -101,7 +101,7 @@ router.get('/users', (req, res) => {
         status: row.state,
         avatarUrl: row.avatar_url,
         createdAt: row.created_at,
-        lastSeenAt: row.last_seen_at,
+        lastSeenAt: row.last_seen,
         statusLabel: presenceOf(row),
         reportsAgainst: db.prepare('SELECT COUNT(*) AS c FROM reports WHERE target_user_id = ?').get(row.id).c,
       })),
