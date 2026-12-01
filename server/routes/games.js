@@ -44,7 +44,7 @@ function gameDTO(row, viewerId = null) {
 const contains = (column, value) => `${column} LIKE '%' || ? || '%'`;
 
 router.get('/', (req, res) => {
-  const { page, limit, offset } = pageParams(req, { limit: 24, max: 100 });
+  const { page, limit, offset } = pageParams(req.query, 24);
   const q = String(req.query.q || '').trim();
   const platform = String(req.query.platform || '').trim();
   const genre = String(req.query.genre || '').trim();
