@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { db, now, newId } from './db.js';
 import { fail, HttpError } from './lib.js';
+import { hasPermission, PERMISSIONS } from './roles.js';
+import { verifyUserCode } from './totp.js';
 
 export const SESSION_COOKIE = 'sq_session';
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -95,10 +97,24 @@ export function requireActive(req, res, next) {
 
 export function requireAdmin(req, res, next) {
   if (!req.user) return res.status(401).json({ error: 'You need to sign in to do that.' });
-  if (req.user.role !== 'admin' || req.user.state !== 'active') {
-    return res.status(403).json({ error: 'Administrator access required.' });
+  if (!hasPermission(req.user, PERMISSIONS.adminAccess)) {
+    return res.status(403).json({ error: 'Staff access required.' });
   }
   return next();
+}
+
+/** Server-side permission gate — never rely on the interface hiding a control. */
+export function requirePermission(permission) {
+  return (req, res, next) => {
+    if (!req.user) return res.status(401).json({ error: 'You need to sign in to do that.' });
+    if (req.user.state !== 'active') {
+      return res.status(403).json({ error: 'This account cannot use staff tools.' });
+    }
+    if (!hasPermission(req.user, permission)) {
+      return res.status(403).json({ error: 'You do not have permission to do that.', code: 'forbidden' });
+    }
+    return next();
+  };
 }
 
 export function assertSameUser(req, userId) {

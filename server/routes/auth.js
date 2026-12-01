@@ -25,6 +25,7 @@ import {
   SESSION_COOKIE,
 } from '../auth.js';
 import { sendMail, mailConfigured, appUrl } from '../mailer.js';
+import { verifyUserCode } from '../totp.js';
 import { setUserGames } from '../query.js';
 import { unreadNotificationCount, pendingRequestCount, unreadMessageCount } from '../query.js';
 
