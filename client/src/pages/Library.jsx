@@ -1,215 +1,478 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Check, Gamepad2, Search, Star, Users } from 'lucide-react';
-import { errorMessage, usersApi } from '../api.js';
+import { Link, useSearchParams } from 'react-router-dom';
+import {
+  Check,
+  Gamepad2,
+  Headset,
+  Heart,
+  Plus,
+  Search,
+  Star,
+  Users,
+  X,
+} from 'lucide-react';
+import { errorMessage, gamesApi, usersApi } from '../api.js';
 import { useApp } from '../state.jsx';
-import { gameColor } from '../format.js';
-import { Badge, Button, Card, Empty, ErrorState, Input, Loading, PageHead, useToast } from '../ui.jsx';
+import {
+  Badge,
+  Button,
+  Card,
+  Empty,
+  ErrorState,
+  Input,
+  Loading,
+  Modal,
+  PageHead,
+  Select,
+  Skeleton,
+  useToast,
+} from '../ui.jsx';
+
+const CATEGORIES = [
+  { value: '', label: 'All games' },
+  { value: 'pc', label: 'PC & Steam' },
+  { value: 'console', label: 'Console' },
+  { value: 'mobile', label: 'Mobile' },
+  { value: 'vr', label: 'VR' },
+];
+
+const MODES = [
+  { value: '', label: 'Any mode' },
+  { value: 'multiplayer', label: 'Multiplayer' },
+  { value: 'coop', label: 'Co-op' },
+  { value: 'singleplayer', label: 'Single-player' },
+];
+
+const SORTS = [
+  { value: 'popular', label: 'Most played here' },
+  { value: 'name', label: 'Name A–Z' },
+  { value: 'new', label: 'Recently added' },
+];
+
+const PLATFORM_LABELS = {
+  pc: 'PC',
+  steam: 'Steam',
+  playstation5: 'PS5',
+  playstation4: 'PS4',
+  xboxseries: 'Xbox Series',
+  xboxone: 'Xbox One',
+  switch: 'Switch',
+  android: 'Android',
+  ios: 'iOS',
+  macos: 'macOS',
+  linux: 'Linux',
+  quest: 'Quest',
+  steamvr: 'SteamVR',
+  psvr2: 'PSVR2',
+  vr: 'VR',
+};
+
+const label = (key) => PLATFORM_LABELS[key] || key;
+
+/** Compact "what is this game on" row, so a console-only title never looks like a PC game. */
+function PlatformRow({ game }) {
+  const list = (game.platforms || []).slice(0, 5);
+  return (
+    <div className="platform-row">
+      {list.map((p) => (
+        <span className="platform-pill" key={p}>
+          {label(p)}
+        </span>
+      ))}
+      {(game.platforms || []).length > 5 && (
+        <span className="platform-pill more">+{game.platforms.length - 5}</span>
+      )}
+    </div>
+  );
+}
+
+function GameCard({ game, owned, favorite, onToggle, onOpen }) {
+  return (
+    <Card hover className="game-card">
+      <button type="button" className="game-card-main" onClick={() => onOpen(game)}>
+        <span
+          className="game-icon"
+          style={{ background: `${game.accent || '#2563eb'}22`, color: game.accent || '#60a5fa' }}
+        >
+          {game.icon || game.name.slice(0, 2).toUpperCase()}
+        </span>
+        <span className="game-card-text">
+          <strong>{game.name}</strong>
+          <span className="muted small">{game.genre}</span>
+        </span>
+      </button>
+
+      <PlatformRow game={game} />
+
+      <div className="game-card-tags">
+        {game.isVr && (
+          <Badge tone="accent" icon={Headset}>
+            VR
+          </Badge>
+        )}
+        {(game.modes || []).slice(0, 2).map((m) => (
+          <Badge key={m}>{m}</Badge>
+        ))}
+      </div>
+
+      <div className="game-card-actions">
+        <Button
+          size="sm"
+          variant={owned ? 'default' : 'primary'}
+          icon={owned ? Check : Plus}
+          onClick={() => onToggle(game)}
+        >
+          {owned ? 'In library' : 'Add'}
+        </Button>
+        <button
+          type="button"
+          className={`fav-btn ${favorite ? 'on' : ''}`}
+          onClick={() => onToggle(game, { favorite: true })}
+          aria-label={favorite ? `Unset ${game.name} as favourite` : `Set ${game.name} as favourite`}
+          title="Favourite game"
+        >
+          <Star />
+        </button>
+      </div>
+    </Card>
+  );
+}
 
 export function GameLibrary() {
-  const { games: catalog, refresh } = useApp();
+  const { refresh, user } = useApp();
   const toast = useToast();
-  const navigate = useNavigate();
-  const [mine, setMine] = useState(null);
-  const [favorite, setFavorite] = useState(null);
+  const [params, setParams] = useSearchParams();
+
+  const filters = useMemo(
+    () => ({
+      q: params.get('q') || '',
+      category: params.get('category') || '',
+      platform: params.get('platform') || '',
+      genre: params.get('genre') || '',
+      mode: params.get('mode') || '',
+      vr: params.get('vr') || '',
+      sort: params.get('sort') || 'popular',
+    }),
+    [params],
+  );
+
+  const [search, setSearch] = useState(filters.q);
+  const [games, setGames] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [facets, setFacets] = useState({});
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [query, setQuery] = useState('');
-  const [genre, setGenre] = useState('all');
-  const [saving, setSaving] = useState(false);
+  const [mine, setMine] = useState(new Set());
+  const [favorite, setFavorite] = useState(user?.favoriteGame || null);
+  const [detail, setDetail] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+
+  const setFilter = useCallback(
+    (key, value) => {
+      const next = new URLSearchParams(params);
+      if (value) next.set(key, value);
+      else next.delete(key);
+      setParams(next, { replace: true });
+    },
+    [params, setParams],
+  );
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (search !== filters.q) setFilter('q', search.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search]);
 
   const load = useCallback(async () => {
+    setLoading(true);
     try {
       setError(null);
-      const res = await usersApi.settings();
-      const owned = (res.profile?.games || []).map((game) => game.slug);
-      setMine(owned);
-      setFavorite((res.profile?.games || []).find((game) => game.favorite)?.slug || null);
+      const res = await gamesApi.list({ ...filters, limit: 48 });
+      const items = res.items || res.games || res.data || [];
+      setGames(items);
+      setTotal(res.total ?? items.length);
+      setFacets(res.facets || {});
     } catch (err) {
-      setError(errorMessage(err, 'Could not load your game library.'));
+      setError(errorMessage(err, 'Could not load the game library.'));
+    } finally {
+      setLoading(false);
     }
-  }, []);
+  }, [filters]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  const genres = useMemo(() => {
-    const set = new Set(catalog.map((game) => game.genre).filter(Boolean));
-    return ['all', ...[...set].sort()];
-  }, [catalog]);
+  useEffect(() => {
+    let alive = true;
+    gamesApi
+      .mine()
+      .then((res) => {
+        if (!alive) return;
+        setMine(new Set((res.games || []).map((g) => g.slug)));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
-  const visible = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    return catalog.filter((game) => {
-      if (genre !== 'all' && game.genre !== genre) return false;
-      if (!needle) return true;
-      return (
-        game.name.toLowerCase().includes(needle) ||
-        (game.genre || '').toLowerCase().includes(needle) ||
-        (game.description || '').toLowerCase().includes(needle)
-      );
-    });
-  }, [catalog, query, genre]);
-
-  const persist = async (slugs, nextFavorite) => {
-    setSaving(true);
-    const previous = mine;
-    const previousFavorite = favorite;
-    setMine(slugs);
-    setFavorite(nextFavorite);
-    try {
+  const saveGames = useCallback(
+    async (slugs, nextFavorite) => {
       await usersApi.setGames({ games: slugs, favoriteGame: nextFavorite });
-      await refresh();
-      toast.success('Game library saved.');
-    } catch (err) {
-      setMine(previous);
-      setFavorite(previousFavorite);
-      toast.error(errorMessage(err));
+      setMine(new Set(slugs));
+      setFavorite(nextFavorite);
+      refresh();
+    },
+    [refresh],
+  );
+
+  const onToggle = useCallback(
+    async (game, opts = {}) => {
+      const slugs = new Set(mine);
+      let nextFavorite = favorite;
+      if (opts.favorite) {
+        nextFavorite = favorite === game.slug ? null : game.slug;
+        if (nextFavorite) slugs.add(game.slug);
+        else slugs.delete(game.slug) || slugs.add(game.slug);
+        if (!nextFavorite) slugs.add(game.slug);
+      } else if (slugs.has(game.slug)) {
+        slugs.delete(game.slug);
+        if (nextFavorite === game.slug) nextFavorite = null;
+      } else {
+        slugs.add(game.slug);
+      }
+      try {
+        await saveGames([...slugs], nextFavorite);
+      } catch (err) {
+        toast(errorMessage(err, 'Could not update your library.'), 'error');
+      }
+    },
+    [mine, favorite, saveGames, toast],
+  );
+
+  const openDetail = useCallback(async (game) => {
+    setDetail({ game, players: [], communities: [] });
+    setDetailLoading(true);
+    try {
+      const res = await gamesApi.detail(game.slug);
+      setDetail({ game: res.game || game, players: res.players || [], communities: res.communities || [] });
+    } catch {
+      /* keep the summary we already have */
     } finally {
-      setSaving(false);
+      setDetailLoading(false);
     }
-  };
+  }, []);
 
-  const toggleGame = (slug) => {
-    if (!mine) return;
-    const owned = mine.includes(slug);
-    const next = owned ? mine.filter((value) => value !== slug) : [...mine, slug];
-    let nextFavorite = favorite;
-    if (owned && favorite === slug) nextFavorite = next[0] || null;
-    if (!owned && !nextFavorite) nextFavorite = slug;
-    persist(next, nextFavorite);
-  };
-
-  const setMainGame = (slug) => {
-    if (!mine) return;
-    const next = mine.includes(slug) ? mine : [...mine, slug];
-    persist(next, favorite === slug ? null : slug);
-  };
-
-  if (error) return <ErrorState message={error} onRetry={load} />;
-  if (!mine) return <Loading label="Loading the game library…" />;
+  const activeFilters =
+    (filters.category ? 1 : 0) +
+    (filters.platform ? 1 : 0) +
+    (filters.genre ? 1 : 0) +
+    (filters.mode ? 1 : 0) +
+    (filters.vr ? 1 : 0) +
+    (filters.q ? 1 : 0);
 
   return (
-    <div className="page">
+    <div className="stack">
       <PageHead
-        eyebrow="Games"
-        title="Game library"
-        description="Add the games you play and pick the one you main. Players who share your games show up in Find Players."
+        eyebrow="Game library"
+        title="Find your next game"
+        description={`${total.toLocaleString()} games across PC, console, mobile and VR. Add games to your profile to get matched with players.`}
         actions={
-          <Button variant="outline" icon={Users} onClick={() => navigate('/players')}>
-            Find players
-          </Button>
+          <Link to="/players" className="btn">
+            <Users /> Find players
+          </Link>
         }
       />
 
-      <Card>
-        <div className="row row-between wrap" style={{ gap: 12 }}>
-          <div className="search-wrap grow">
-            <Search size={18} />
-            <Input
-              placeholder="Search games by name, genre or description"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              aria-label="Search games"
-            />
-          </div>
-          <div className="chips">
-            {genres.map((value) => (
-              <button
-                key={value}
-                type="button"
-                className={`chip ${genre === value ? 'active' : ''}`}
-                onClick={() => setGenre(value)}
-              >
-                {value === 'all' ? 'All genres' : value}
-              </button>
-            ))}
-          </div>
+      <Card className="game-filters">
+        <div className="search-row">
+          <span className="search-icon">
+            <Search />
+          </span>
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search games by name…"
+            aria-label="Search games"
+          />
+          {search && (
+            <button type="button" className="clear-btn" onClick={() => setSearch('')} aria-label="Clear search">
+              <X />
+            </button>
+          )}
         </div>
-        <div className="hint">
-          {mine.length} game{mine.length === 1 ? '' : 's'} on your profile
-          {favorite ? ` · main game set` : ' · pick a main game to stand out'}
-          {saving && ' · saving…'}
+
+        <div className="chip-row" role="tablist" aria-label="Game category">
+          {CATEGORIES.map((c) => (
+            <button
+              key={c.value || 'all'}
+              type="button"
+              role="tab"
+              aria-selected={filters.category === c.value}
+              className={`chip ${filters.category === c.value ? 'active' : ''}`}
+              onClick={() => setFilter('category', c.value)}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="filter-row">
+          <Select value={filters.platform} onChange={(e) => setFilter('platform', e.target.value)} aria-label="Platform">
+            <option value="">All platforms</option>
+            {(facets.platforms || []).map((p) => (
+              <option key={p} value={p}>
+                {label(p)}
+              </option>
+            ))}
+          </Select>
+          <Select value={filters.genre} onChange={(e) => setFilter('genre', e.target.value)} aria-label="Genre">
+            <option value="">All genres</option>
+            {(facets.genres || []).map((g) => (
+              <option key={g} value={g}>
+                {g}
+              </option>
+            ))}
+          </Select>
+          <Select value={filters.mode} onChange={(e) => setFilter('mode', e.target.value)} aria-label="Mode">
+            {MODES.map((m) => (
+              <option key={m.value} value={m.value}>
+                {m.label}
+              </option>
+            ))}
+          </Select>
+          <Select value={filters.sort} onChange={(e) => setFilter('sort', e.target.value)} aria-label="Sort">
+            {SORTS.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </Select>
+          <label className="toggle-inline">
+            <input
+              type="checkbox"
+              checked={filters.vr === '1'}
+              onChange={(e) => setFilter('vr', e.target.checked ? '1' : '')}
+            />
+            <span>VR only</span>
+          </label>
+          {activeFilters > 0 && (
+            <Button size="sm" onClick={() => setParams(new URLSearchParams(), { replace: true })}>
+              Reset
+            </Button>
+          )}
         </div>
       </Card>
 
-      {visible.length === 0 ? (
-        <Empty icon={Gamepad2} title="No games match your search" action={<Button onClick={() => { setQuery(''); setGenre('all'); }}>Clear search</Button>}>
-          Try a different name or genre.
+      {error ? (
+        <ErrorState message={error} onRetry={load} />
+      ) : loading ? (
+        <div className="game-grid">
+          {Array.from({ length: 9 }).map((_, i) => (
+            <Card key={i} className="game-card">
+              <Skeleton height={44} width={44} />
+              <Skeleton height={14} width="70%" />
+              <Skeleton height={12} width="45%" />
+            </Card>
+          ))}
+        </div>
+      ) : games.length === 0 ? (
+        <Empty icon={Gamepad2} title="No games match those filters">
+          Try a different platform or clear your search.
         </Empty>
       ) : (
-        <div className="grid grid-3">
-          {visible.map((game) => {
-            const owned = mine.includes(game.slug);
-            const isFavorite = favorite === game.slug;
-            const accent = gameColor(game.slug, game.accent);
-            return (
-              <Card key={game.id || game.slug} className={`game-card ${owned ? 'owned' : ''}`}>
-                <div className="row" style={{ gap: 12, alignItems: 'flex-start' }}>
-                  <div
-                    className="game-art"
-                    style={{ background: `linear-gradient(135deg, ${accent}, ${accent}22)` }}
-                    aria-hidden="true"
-                  >
-                    {game.name.slice(0, 1)}
-                  </div>
-                  <div className="grow">
-                    <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                      <strong>{game.name}</strong>
-                      {isFavorite && <Badge tone="badge-brand" icon={Star}>Main</Badge>}
-                      {owned && !isFavorite && <Badge tone="badge-ok" icon={Check}>In library</Badge>}
-                    </div>
-                    {game.genre && <div className="tiny dim">{game.genre}</div>}
-                  </div>
-                </div>
+        <>
+          <div className="game-grid">
+            {games.map((game) => (
+              <GameCard
+                key={game.id || game.slug}
+                game={game}
+                owned={mine.has(game.slug)}
+                favorite={favorite === game.slug}
+                onToggle={onToggle}
+                onOpen={openDetail}
+              />
+            ))}
+          </div>
+          {games.length < total && (
+            <p className="muted center">
+              Showing {games.length} of {total} games — narrow the filters to see more specific results.
+            </p>
+          )}
+        </>
+      )}
 
-                <p className="muted clamp-3" style={{ minHeight: 48 }}>
-                  {game.description || 'No description available for this game yet.'}
-                </p>
-
-                {Array.isArray(game.platforms) && game.platforms.length > 0 && (
-                  <div className="chips">
-                    {game.platforms.map((platform) => (
-                      <span key={platform} className="chip static">
-                        {platform}
-                      </span>
-                    ))}
-                  </div>
-                )}
-
-                <div className="row row-between" style={{ marginTop: 'auto' }}>
-                  <Button
-                    size="sm"
-                    variant={owned ? 'outline' : 'primary'}
-                    icon={owned ? Check : Gamepad2}
-                    onClick={() => toggleGame(game.slug)}
-                    disabled={saving}
-                  >
-                    {owned ? 'Remove' : 'Add to profile'}
-                  </Button>
-                  <div className="row" style={{ gap: 6 }}>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      icon={Star}
-                      onClick={() => setMainGame(game.slug)}
-                      disabled={saving}
-                      aria-label={`Set ${game.name} as main game`}
-                    />
-                    <Link to={`/players?game=${game.slug}`} className="btn btn-sm btn-ghost">
-                      Find players
-                    </Link>
-                  </div>
-                </div>
-
-                <Link to={`/communities?game=${game.slug}`} className="link-btn tiny">
-                  Related communities
-                </Link>
-              </Card>
-            );
-          })}
-        </div>
+      {detail && (
+        <Modal
+          wide
+          title={detail.game.name}
+          subtitle={detail.game.genre}
+          onClose={() => setDetail(null)}
+          footer={
+            <>
+              <Button
+                variant={mine.has(detail.game.slug) ? 'default' : 'primary'}
+                icon={mine.has(detail.game.slug) ? Check : Plus}
+                onClick={() => onToggle(detail.game)}
+              >
+                {mine.has(detail.game.slug) ? 'In your library' : 'Add to library'}
+              </Button>
+              <Link className="btn" to={`/players?game=${encodeURIComponent(detail.game.slug)}`}>
+                <Users /> Find teammates
+              </Link>
+              <Link className="btn" to={`/communities?game=${encodeURIComponent(detail.game.slug)}`}>
+                <Heart /> Communities
+              </Link>
+            </>
+          }
+        >
+          <p>{detail.game.description}</p>
+          <div className="detail-block">
+            <h4>Platform availability</h4>
+            <PlatformRow game={detail.game} />
+            {detail.game.vrPlatforms?.length > 0 && (
+              <p className="muted small">VR headsets: {detail.game.vrPlatforms.map(label).join(', ')}</p>
+            )}
+          </div>
+          <div className="detail-block">
+            <h4>Players here</h4>
+            {detailLoading ? (
+              <Skeleton height={40} />
+            ) : detail.players.length === 0 ? (
+              <p className="muted small">No SquadUp players have added this game yet. Be the first.</p>
+            ) : (
+              <div className="row wrap">
+                {detail.players.slice(0, 8).map((p) => (
+                  <Link key={p.id} to={`/u/${p.username}`} className="platform-pill">
+                    @{p.username}
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="detail-block">
+            <h4>Related communities</h4>
+            {detailLoading ? (
+              <Skeleton height={40} />
+            ) : detail.communities.length === 0 ? (
+              <p className="muted small">No communities for this game yet.</p>
+            ) : (
+              <div className="row wrap">
+                {detail.communities.slice(0, 6).map((c) => (
+                  <Link key={c.id} to={`/communities/${c.id}`} className="platform-pill">
+                    {c.name}
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+        </Modal>
       )}
     </div>
   );
 }
+
+export default GameLibrary;
