@@ -767,7 +767,7 @@ function seedDemoUsers(ownerId) {
   );
   db.prepare(
     `INSERT INTO reports (id, reporter_id, target_type, target_id, target_user_id, category, explanation, snapshot, status, internal_notes, created_at, resolved_by, resolved_at)
-     VALUES (?,?,'profile',?,?,?,?,?, 'resolved', ?, ?, ?)`
+     VALUES (?,?,'profile',?,?,?,?,?, 'resolved', ?, ?, ?, ?)`
   ).run(
     newId(),
     ids.serene,
