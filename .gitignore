@@ -1,0 +1,10 @@
+node_modules/
+client/node_modules/
+
+# Runtime database snapshots can contain password hashes and private messages.
+data/backups/
+
+.env
+.env.*
+*.log
+.DS_Store

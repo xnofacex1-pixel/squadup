@@ -4,7 +4,7 @@ import http from 'node:http';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 
-import { initDb, flush, db, UPLOAD_DIR } from './db.js';
+import { initDb, flush, db, UPLOAD_DIR, backupDatabase } from './db.js';
 import { attachUser, sessionUserFromToken, cleanupSessions } from './auth.js';
 import { initRealtime } from './realtime.js';
 import { HttpError, REGIONS, PLATFORMS, EXPERIENCE_LEVELS, REPORT_CATEGORIES, VR_HEADSETS, PLAY_STYLES, LANGUAGES, AVAILABILITY_SLOTS } from './lib.js';
@@ -131,10 +131,13 @@ app.use((err, req, res, next) => {
 });
 
 await initDb();
+// Snapshot the database before seeding/cleanup touch anything, so a bad boot
+// can always be rolled back from DATA_DIR/backups without losing accounts.
+backupDatabase();
 seedDatabase();
-  ensureGames();
-  purgeTestData();
-  ensureOwner();
+ensureGames();
+purgeTestData();
+ensureOwner();
 
 const server = http.createServer(app);
 initRealtime(server, { getUserFromToken: sessionUserFromToken });

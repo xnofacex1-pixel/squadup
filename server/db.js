@@ -432,6 +432,51 @@ export function flush() {
   }
 }
 
+/**
+ * Write a consistent snapshot of the live database into DATA_DIR/backups.
+ *
+ * sql.js keeps the whole database in memory, so conn.export() gives a snapshot
+ * that matches the last committed transaction. Copying the .db file while a
+ * flush is in progress could capture a half-written page, so this is used for
+ * backups instead. Old snapshots are pruned; the newest is kept for restore.
+ */
+export function backupDatabase({ keep = 5, minIntervalMs = 60 * 60 * 1000, force = false } = {}) {
+  try {
+    if (!conn) return { created: false, reason: 'no_database' };
+    const dir = path.join(DATA_DIR, 'backups');
+    fs.mkdirSync(dir, { recursive: true });
+    const existing = fs
+      .readdirSync(dir)
+      .filter((f) => /^squadup-[0-9T-]+\.db$/.test(f))
+      .sort();
+    const newest = existing[existing.length - 1];
+    if (!force && newest) {
+      const age = Date.now() - fs.statSync(path.join(dir, newest)).mtimeMs;
+      if (age < minIntervalMs) return { created: false, reason: 'recent', file: newest };
+    }
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const file = `squadup-${stamp}.db`;
+    const target = path.join(dir, file);
+    const tmp = `${target}.tmp`;
+    fs.writeFileSync(tmp, Buffer.from(conn.export()));
+    fs.renameSync(tmp, target);
+    const all = [...existing, file].sort();
+    for (const old of all.slice(0, Math.max(0, all.length - keep))) {
+      try {
+        fs.unlinkSync(path.join(dir, old));
+      } catch {
+        /* a stale backup is not worth failing startup over */
+      }
+    }
+    const sizeKb = Math.round(fs.statSync(target).size / 1024);
+    console.log(`[db] backup written backups/${file} (${sizeKb} kB, keeping ${Math.min(all.length, keep)})`);
+    return { created: true, file, path: target, sizeKb, kept: Math.min(all.length, keep) };
+  } catch (err) {
+    console.error('[db] backup failed', err.message);
+    return { created: false, reason: 'error', error: err.message };
+  }
+}
+
 export const db = {
   prepare: (sql) => new Statement(sql),
   exec: (sql) => {
@@ -674,6 +719,55 @@ function migrate() {
   }
 }
 
+/**
+ * Indexes for the queries that run on every page: conversation lists, channel
+ * history, notification badges and membership lookups. Each entry is created
+ * only when its table and every column exist, so a database from an older
+ * release never fails to boot because of a missing column.
+ */
+const INDEX_CANDIDATES = [
+  ['idx_messages_conversation', 'messages', ['conversation_id', 'created_at']],
+  ['idx_messages_author', 'messages', ['user_id']],
+  ['idx_channel_messages_channel', 'channel_messages', ['channel_id', 'created_at']],
+  ['idx_notifications_user', 'notifications', ['user_id', 'created_at']],
+  ['idx_notifications_unread', 'notifications', ['user_id', 'read']],
+  ['idx_sessions_user', 'sessions', ['user_id']],
+  ['idx_sessions_token', 'sessions', ['token']],
+  ['idx_users_last_seen', 'users', ['last_seen']],
+  ['idx_user_games_game', 'user_games', ['game_id']],
+  ['idx_squad_members_user', 'squad_members', ['user_id']],
+  ['idx_community_members_user', 'community_members', ['user_id']],
+  ['idx_conversation_members_user', 'conversation_members', ['user_id']],
+  ['idx_reports_status', 'reports', ['status', 'created_at']],
+  ['idx_support_tickets_status', 'support_tickets', ['status', 'created_at']],
+  ['idx_call_members_call', 'call_members', ['call_id']],
+  ['idx_friendships_user_b', 'friendships', ['user_b']],
+];
+
+function tableColumns(table) {
+  try {
+    return db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+  } catch {
+    return [];
+  }
+}
+
+function ensureIndexes() {
+  let created = 0;
+  for (const [name, table, cols] of INDEX_CANDIDATES) {
+    const present = tableColumns(table);
+    if (!present.length) continue;
+    if (!cols.every((c) => present.includes(c))) continue;
+    try {
+      conn.exec(`CREATE INDEX IF NOT EXISTS ${name} ON ${table}(${cols.join(', ')})`);
+      created += 1;
+    } catch {
+      /* an index is an optimisation; it must never block startup */
+    }
+  }
+  return created;
+}
+
 export async function initDb() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
@@ -683,6 +777,7 @@ export async function initDb() {
   conn.exec(SCHEMA);
   conn.exec(EXTRA_SCHEMA);
   migrate();
+  ensureIndexes();
   flush();
   const shutdown = () => {
     flush();
