@@ -35,8 +35,8 @@ router.get('/overview', (req, res) => {
       db.prepare('SELECT COUNT(*) AS c FROM messages WHERE deleted = 0').get().c +
       db.prepare('SELECT COUNT(*) AS c FROM channel_messages WHERE deleted = 0').get().c,
     pendingReports: db.prepare("SELECT COUNT(*) AS c FROM reports WHERE status = 'pending'").get().c,
-    suspended: db.prepare("SELECT COUNT(*) AS c FROM users WHERE status = 'suspended'").get().c,
-    banned: db.prepare("SELECT COUNT(*) AS c FROM users WHERE status = 'banned'").get().c,
+    suspended: db.prepare("SELECT COUNT(*) AS c FROM users WHERE state = 'suspended'").get().c,
+    banned: db.prepare("SELECT COUNT(*) AS c FROM users WHERE state = 'banned'").get().c,
     openTickets: db.prepare("SELECT COUNT(*) AS c FROM support_tickets WHERE status = 'open'").get().c,
     friendships: db.prepare('SELECT COUNT(*) AS c FROM friendships').get().c,
   };
