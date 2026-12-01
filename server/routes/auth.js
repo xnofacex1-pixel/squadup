@@ -114,6 +114,9 @@ router.post(
     if (user.state === 'banned') {
       fail(403, 'This account has been banned. Contact support if you believe this is a mistake.', { code: 'banned' });
     }
+    if (user.state === 'suspended') {
+      fail(403, 'This account is suspended. Contact support if you believe this is a mistake.', { code: 'suspended' });
+    }
     db.prepare('UPDATE users SET last_seen = ? WHERE id = ?').run(now(), user.id);
     createSession(req, res, user.id);
     const fresh = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
@@ -129,6 +132,12 @@ router.post('/logout', (req, res) => {
 
 router.get('/me', (req, res) => {
   if (!req.user) return res.json({ user: null, mail: { configured: mailConfigured() } });
+  if (req.user.state === 'banned' || req.user.state === 'suspended') {
+    return res.status(403).json({
+      error: 'This account is not active. Contact support if you believe this is a mistake.',
+      code: req.user.state,
+    });
+  }
   const row = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
   res.json(publicSession(row, req));
 });
