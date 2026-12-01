@@ -16,6 +16,10 @@ import {
   REGIONS,
   PLATFORMS,
   EXPERIENCE_LEVELS,
+  VR_HEADSETS,
+  PLAY_STYLES,
+  LANGUAGES,
+  AVAILABILITY_SLOTS,
 } from '../lib.js';
 import { requireActive } from '../auth.js';
 import { uploadImage, publicUrl } from '../upload.js';
@@ -38,6 +42,10 @@ const router = express.Router();
 const regionValues = REGIONS.map((r) => r.value);
 const platformValues = PLATFORMS.map((p) => p.value);
 const experienceValues = EXPERIENCE_LEVELS.map((e) => e.value);
+const vrValues = VR_HEADSETS.map((h) => h.value);
+const playStyleValues = PLAY_STYLES.map((s) => s.value);
+const languageValues = LANGUAGES.map((l) => l.value);
+const availabilityValues = AVAILABILITY_SLOTS.map((s) => s.value);
 
 /* ------------------------------------------------------------------ *
  * Player discovery
@@ -444,6 +452,30 @@ router.patch('/me', requireActive, (req, res) => {
   if (body.region !== undefined) set('region', oneOf(body.region, regionValues, 'region', null));
   if (body.platform !== undefined) set('platform', oneOf(body.platform, platformValues, 'platform', null));
   if (body.experience !== undefined) set('experience', oneOf(body.experience, experienceValues, 'experience level', null));
+  if (body.skillLevel !== undefined) set('skill_level', oneOf(body.skillLevel, experienceValues, 'skill level', null));
+  if (body.steamUsername !== undefined)
+    set('steam_username', cleanText(body.steamUsername, { max: 60, field: 'Steam username' }) || null);
+  if (body.steamUrl !== undefined) {
+    const raw = cleanText(body.steamUrl, { max: 300, field: 'Steam profile link' });
+    if (raw && !/^https?:\/\//i.test(raw)) fail(400, 'Steam profile links must start with http:// or https://.');
+    set('steam_url', raw || null);
+  }
+  if (body.vrHeadset !== undefined) set('vr_headset', oneOf(body.vrHeadset, vrValues, 'VR headset', null));
+  if (body.playStyle !== undefined) set('play_style', oneOf(body.playStyle, playStyleValues, 'play style', null));
+  if (body.language !== undefined) set('language', oneOf(body.language, languageValues, 'language', null));
+  if (body.timezone !== undefined) set('timezone', cleanText(body.timezone, { max: 60, field: 'Time zone' }) || null);
+  if (body.availability !== undefined) {
+    const list = Array.isArray(body.availability) ? body.availability : [];
+    set('availability', JSON.stringify(list.filter((slot) => availabilityValues.includes(slot))));
+  }
+  if (body.consoleIds !== undefined) {
+    const ids = body.consoleIds && typeof body.consoleIds === 'object' ? body.consoleIds : {};
+    const clean = {};
+    for (const key of ['xbox', 'playstation', 'switch', 'steamdeck']) {
+      if (ids[key]) clean[key] = cleanText(ids[key], { max: 60, field: `${key} username` });
+    }
+    set('console_ids', JSON.stringify(clean));
+  }
   if (body.avatarUrl !== undefined) set('avatar_url', cleanText(body.avatarUrl, { max: 400, field: 'Avatar URL' }) || null);
   if (body.socials !== undefined) {
     const socials = body.socials && typeof body.socials === 'object' ? body.socials : {};
