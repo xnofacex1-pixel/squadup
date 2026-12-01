@@ -422,7 +422,9 @@ export function audit(actorId, action, targetType = null, targetId = null, meta 
 }
 
 export function notifyAdmins({ type = 'moderation', title, body = null, link = null, actorId = null }) {
-  const admins = db.prepare("SELECT id FROM users WHERE role = 'admin' AND state = 'active'").all();
+  const admins = db
+    .prepare("SELECT id FROM users WHERE state = 'active' AND role IS NOT NULL AND role != 'user'")
+    .all();
   for (const admin of admins) notify(admin.id, { type, title, body, link, actorId, force: true });
 }
 

@@ -26,6 +26,9 @@ import voiceRoutes from './routes/voice.js';
 import gameRoutes from './routes/games.js';
 import callRoutes from './routes/calls.js';
 import reportRoutes from './routes/reports.js';
+import securityRoutes from './routes/security.js';
+import ownerRoutes from './routes/owner.js';
+import { ensureOwner } from './roles.js';
 
 const PORT = Number(process.env.PORT || 3000);
 const app = express();
@@ -91,6 +94,10 @@ app.use('/api/voice', voiceRoutes);
 app.use('/api/games', gameRoutes);
 app.use('/api/calls', callRoutes);
 app.use('/api/reports', reportRoutes);
+app.use('/api/security', securityRoutes);
+app.use('/api/owner', ownerRoutes);
+
+ensureOwner();
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Endpoint not found.' }));
 
