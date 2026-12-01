@@ -382,28 +382,70 @@ export function ownerExists() {
 }
 
 /**
- * Guarantees the platform always has exactly one bootstrapped owner.
- * The owner is taken from the server-side OWNER_EMAIL setting when present;
- * otherwise the oldest established account becomes the owner. This runs at
- * startup only and never demotes an existing owner.
+ * Guarantees the platform always has exactly one owner, and that the account
+ * named by the server-side OWNER_EMAIL setting holds it.
+ *
+ * When OWNER_EMAIL is configured it is authoritative: the matching existing
+ * account is promoted on every startup, and any other account holding the
+ * owner role is demoted to a normal member so ownership can never be hijacked.
+ * No account is ever created here - if the email does not match an existing
+ * account we log it and leave ownership untouched for a human to resolve.
+ *
+ * When OWNER_EMAIL is not configured the existing owner is kept, or the oldest
+ * established account is bootstrapped once.
  */
 export function ensureOwner() {
-  const existing = db.prepare("SELECT id, email, username FROM users WHERE role = 'owner' AND deleted_at IS NULL LIMIT 1").get();
-  if (existing) return existing;
-
   const configured = String(process.env.OWNER_EMAIL || '').trim().toLowerCase();
+
   if (configured) {
     const byEmail = db
-      .prepare('SELECT id, email, username FROM users WHERE email = ? COLLATE NOCASE AND deleted_at IS NULL')
+      .prepare('SELECT id, email, username, role FROM users WHERE email = ? COLLATE NOCASE AND deleted_at IS NULL')
       .get(configured);
-    if (byEmail) {
-      db.prepare("UPDATE users SET role = 'owner', staff_since = ? WHERE id = ?").run(now(), byEmail.id);
-      console.log(`[staff] owner assigned from OWNER_EMAIL (${byEmail.id})`);
-      recordAudit({ actorId: null, action: 'staff.owner.bootstrap', targetType: 'user', targetId: byEmail.id, detail: { source: 'OWNER_EMAIL' } });
-      return byEmail;
+
+    if (!byEmail) {
+      console.warn(
+        `[staff] OWNER_EMAIL (${configured}) does not match any existing account. No owner was assigned and no account was created.`
+      );
+      return null;
     }
-    console.warn('[staff] OWNER_EMAIL is set but no account matches it yet.');
+
+    const intruders = db
+      .prepare("SELECT id FROM users WHERE role = 'owner' AND id <> ? AND deleted_at IS NULL")
+      .all(byEmail.id);
+
+    if (byEmail.role !== 'owner' || intruders.length) {
+      const promote = db.transaction(() => {
+        for (const row of intruders) {
+          db.prepare("UPDATE users SET role = 'user' WHERE id = ?").run(row.id);
+        }
+        db.prepare("UPDATE users SET role = 'owner', staff_since = COALESCE(staff_since, ?) WHERE id = ?").run(
+          now(),
+          byEmail.id
+        );
+      });
+      promote();
+      const action = byEmail.role === 'owner' ? 'staff.owner.bootstrap' : 'staff.owner.transfer';
+      console.log(
+        `[staff] owner assigned from OWNER_EMAIL (${byEmail.id})` +
+          (intruders.length ? `; demoted ${intruders.length} previous owner account(s)` : '')
+      );
+      recordAudit({
+        actorId: null,
+        action,
+        targetType: 'user',
+        targetId: byEmail.id,
+        detail: { source: 'OWNER_EMAIL', demoted: intruders.map((r) => r.id) },
+      });
+      return { id: byEmail.id, email: byEmail.email, username: byEmail.username };
+    }
+
+    return { id: byEmail.id, email: byEmail.email, username: byEmail.username };
   }
+
+  const existing = db
+    .prepare("SELECT id, email, username FROM users WHERE role = 'owner' AND deleted_at IS NULL LIMIT 1")
+    .get();
+  if (existing) return existing;
 
   const oldest = db
     .prepare(
