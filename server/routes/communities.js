@@ -240,14 +240,14 @@ router.get('/channels/:channelId/messages', (req, res) => {
   const rows = Number.isFinite(before)
     ? db
         .prepare(
-          `SELECT cm.*, u.username, u.display_name, u.avatar_url, u.status FROM channel_messages cm
+          `SELECT cm.*, u.username, u.display_name, u.avatar_url, u.state FROM channel_messages cm
            JOIN users u ON u.id = cm.sender_id WHERE cm.channel_id = ? AND cm.created_at < ?
            ORDER BY cm.created_at DESC LIMIT ?`
         )
         .all(channel.id, before, limit + 1)
     : db
         .prepare(
-          `SELECT cm.*, u.username, u.display_name, u.avatar_url, u.status FROM channel_messages cm
+          `SELECT cm.*, u.username, u.display_name, u.avatar_url, u.state FROM channel_messages cm
            JOIN users u ON u.id = cm.sender_id WHERE cm.channel_id = ?
            ORDER BY cm.created_at DESC LIMIT ?`
         )
@@ -272,7 +272,7 @@ router.get('/channels/:channelId/messages', (req, res) => {
         username: row.username,
         displayName: row.display_name || row.username,
         avatarUrl: row.avatar_url,
-        status: row.status || 'offline',
+        status: presenceOf({ id: row.sender_id, state: row.state }),
       },
     }));
   res.json({ messages, hasMore, channel: channelDTO(channel, rankOf(role)) });

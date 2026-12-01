@@ -82,7 +82,7 @@ router.get('/users', (req, res) => {
     params.push(`%${q}%`, `%${q}%`, `%${q}%`);
   }
   if (status) {
-    clauses.push('u.status = ?');
+    clauses.push('u.state = ?');
     params.push(status);
   }
   const where = clauses.join(' AND ');
@@ -98,7 +98,7 @@ router.get('/users', (req, res) => {
         displayName: row.display_name || row.username,
         email: row.email,
         role: row.role,
-        status: row.status,
+        status: row.state,
         avatarUrl: row.avatar_url,
         createdAt: row.created_at,
         lastSeenAt: row.last_seen_at,
@@ -119,7 +119,7 @@ router.patch('/users/:id/status', (req, res) => {
   if (target.role === 'owner' && req.user.role !== 'owner') fail(403, 'Only an owner can moderate another owner.');
   if (target.id === req.user.id) fail(400, 'You cannot change your own account status.');
   if (status !== 'active' && !reason) fail(400, 'Add a reason so the action is auditable.');
-  db.prepare('UPDATE users SET status = ? WHERE id = ?').run(status, target.id);
+  db.prepare('UPDATE users SET state = ? WHERE id = ?').run(status, target.id);
   if (status !== 'active') {
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(target.id);
   }
@@ -162,7 +162,7 @@ router.get('/reports', (req, res) => {
   const total = db.prepare(`SELECT COUNT(*) AS c FROM reports r ${where}`).get(...params).c;
   const rows = db
     .prepare(
-      `SELECT r.*, rep.username AS reporter_name, tgt.username AS target_name, tgt.status AS target_status
+      `SELECT r.*, rep.username AS reporter_name, tgt.username AS target_name, tgt.state AS target_status
        FROM reports r LEFT JOIN users rep ON rep.id = r.reporter_id LEFT JOIN users tgt ON tgt.id = r.target_user_id
        ${where} ORDER BY r.created_at DESC LIMIT ? OFFSET ?`
     )
@@ -261,7 +261,7 @@ router.post('/reports/:id/action', (req, res) => {
   if (action === 'suspend' || action === 'ban') {
     if (!report.target_user_id) fail(400, 'This report has no target account.');
     const status = action === 'ban' ? 'banned' : 'suspended';
-    db.prepare('UPDATE users SET status = ? WHERE id = ?').run(status, report.target_user_id);
+    db.prepare('UPDATE users SET state = ? WHERE id = ?').run(status, report.target_user_id);
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(report.target_user_id);
     notify(report.target_user_id, {
       type: 'moderation',

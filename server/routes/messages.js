@@ -10,6 +10,7 @@ import {
   requireUserById,
   blockedEither,
   areFriends,
+  presenceOf,
 } from '../lib.js';
 import { requireActive } from '../auth.js';
 import { uploadAttachment, publicUrl } from '../upload.js';
@@ -33,7 +34,7 @@ function messageDTO(row, viewerId) {
       username: row.username,
       displayName: row.display_name || row.username,
       avatarUrl: row.avatar_url,
-      status: row.status || 'offline',
+      status: presenceOf({ id: row.sender_id, state: row.state }),
     },
   };
 }
@@ -45,7 +46,7 @@ function requireConversation(id, userId) {
   return conversation;
 }
 
-const messageSelect = `SELECT m.*, u.username, u.display_name, u.avatar_url, u.status
+const messageSelect = `SELECT m.*, u.username, u.display_name, u.avatar_url, u.state
    FROM messages m JOIN users u ON u.id = m.sender_id`;
 
 /* ---------------------------------------------------------------- *
