@@ -1,0 +1,25 @@
+{
+  "name": "squadup",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SquadUp - Find your people. Build your squad.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "npm --prefix client install --no-audit --no-fund && npm --prefix client run build",
+    "start": "node server/index.js",
+    "dev": "node server/index.js",
+    "seed": "node server/seed.js",
+    "test": "node server/tests/smoke.test.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "better-sqlite3": "^12.4.1",
+    "cookie-parser": "^1.4.7",
+    "express": "^4.21.2",
+    "multer": "^2.0.2",
+    "ws": "^8.18.3"
+  }
+}
