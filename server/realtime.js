@@ -188,6 +188,23 @@ export function initRealtime(server, { getUserFromToken }) {
         return;
       }
 
+      if (type === 'call:signal') {
+        // Only relay between two participants who are actually joined to the same live call.
+        const callId = String(payload.callId || '');
+        const target = String(payload.to || '');
+        if (!callId || !target) return;
+        const members = db
+          .prepare("SELECT user_id FROM call_members WHERE call_id = ? AND status = 'joined'")
+          .all(callId)
+          .map((r) => r.user_id);
+        if (!members.includes(user.id) || !members.includes(target)) return;
+        sendToUser(target, {
+          type: 'call:signal',
+          payload: { from: user.id, callId, data: payload.data },
+        });
+        return;
+      }
+
       if (type === 'voice:state') {
         const roomKey = String(payload.roomKey || '');
         const map = rooms.get(roomKey);
