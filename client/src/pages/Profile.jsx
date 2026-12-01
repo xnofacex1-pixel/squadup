@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   Ban,
   CalendarDays,
-  Clock,
   Flag,
   Gamepad2,
   Globe2,
@@ -142,6 +141,24 @@ export function Profile() {
   }
 
   const counts = profile.counts || {};
+  const setupRows = [
+    profile.steamUsername && {
+      key: 'steam',
+      label: 'Steam',
+      value: profile.steamUsername,
+      href: profile.steamUrl,
+    },
+    profile.vrHeadsetLabel && { key: 'vr', label: 'VR headset', value: profile.vrHeadsetLabel },
+    profile.playStyleLabel && { key: 'style', label: 'Play style', value: profile.playStyleLabel },
+    ...Object.entries(profile.consoleIds || {})
+      .filter(([, value]) => value)
+      .map(([key, value]) => ({ key: `c-${key}`, label: key, value })),
+    (profile.availabilityLabels || []).length > 0 && {
+      key: 'times',
+      label: 'Play times',
+      value: profile.availabilityLabels.join(', '),
+    },
+  ].filter(Boolean);
 
   return (
     <div className="page">
@@ -276,6 +293,28 @@ export function Profile() {
               </div>
             </div>
           </Card>
+
+          {setupRows.length > 0 && (
+            <Card>
+              <CardHead title="Gaming setup" icon={Headset} />
+              <div className="kv-list">
+                {setupRows.map((row) => (
+                  <div key={row.key} className="kv">
+                    <span>{row.label}</span>
+                    <strong>
+                      {row.href ? (
+                        <a href={row.href} target="_blank" rel="noreferrer noopener">
+                          {row.value}
+                        </a>
+                      ) : (
+                        row.value
+                      )}
+                    </strong>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
 
           <Card>
             <CardHead title="Games" icon={Gamepad2} />
