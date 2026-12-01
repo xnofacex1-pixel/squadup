@@ -607,7 +607,7 @@ export function CallProvider({ children }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [user]);
 
   /* release media when the provider unmounts */
   useEffect(
