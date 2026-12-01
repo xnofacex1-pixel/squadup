@@ -1,4 +1,5 @@
 import { db, now, newId } from './db.js';
+import { catalogRows } from './catalog.js';
 import { hashPassword, generateTemporaryPassword } from './auth.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -477,25 +478,34 @@ function makeFriends(a, b) {
 }
 
 export function ensureGames() {
-  const existing = db.prepare('SELECT COUNT(*) AS c FROM games').get().c;
-  if (existing >= GAMES.length) return false;
-  GAMES.forEach((game, index) => {
-    db.prepare(
-      `INSERT INTO games (id, slug, name, description, genre, platforms, accent, icon, sort)
-       VALUES (?,?,?,?,?,?,?,?,?)
-       ON CONFLICT(slug) DO UPDATE SET description = excluded.description, genre = excluded.genre,
-         platforms = excluded.platforms, accent = excluded.accent, icon = excluded.icon, sort = excluded.sort`
-    ).run(
-      game.id,
-      game.slug,
-      game.name,
-      game.description,
-      game.genre,
-      JSON.stringify(game.platforms),
-      game.accent,
-      game.icon,
-      index
-    );
+  const rows = catalogRows();
+  const upsert = db.prepare(
+    `INSERT INTO games (id, slug, name, description, genre, category, platforms, vr_platforms, modes, is_vr, accent, icon, sort)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+     ON CONFLICT(slug) DO UPDATE SET
+       name = excluded.name, description = excluded.description, genre = excluded.genre,
+       category = excluded.category, platforms = excluded.platforms,
+       vr_platforms = excluded.vr_platforms, modes = excluded.modes, is_vr = excluded.is_vr,
+       accent = excluded.accent, icon = excluded.icon, sort = excluded.sort`
+  );
+  db.transaction(() => {
+    for (const game of rows) {
+      upsert.run(
+        game.id,
+        game.slug,
+        game.name,
+        game.description,
+        game.genre,
+        game.category,
+        game.platforms,
+        game.vrPlatforms,
+        game.modes,
+        game.isVr,
+        game.accent,
+        game.icon,
+        game.sort
+      );
+    }
   });
   return true;
 }
@@ -789,7 +799,7 @@ export function seedDatabase() {
   const seededGames = ensureGames();
   const ownerId = ensureOwner();
   let demoIds = null;
-  if (process.env.SEED_DEMO !== 'false') {
+  if (process.env.SEED_DEMO === 'true') {
     demoIds = seedDemoUsers(ownerId);
   }
   if (seededGames) console.log('[seed] game catalog ready');
