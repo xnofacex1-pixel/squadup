@@ -32,6 +32,56 @@ export const EXPERIENCE_LEVELS = [
   { value: 'veteran', label: 'Veteran', hint: 'Years of experience' },
 ];
 
+export const VR_HEADSETS = [
+  { value: 'quest-2', label: 'Meta Quest 2', kind: 'standalone' },
+  { value: 'quest-3', label: 'Meta Quest 3', kind: 'standalone' },
+  { value: 'quest-3s', label: 'Meta Quest 3S', kind: 'standalone' },
+  { value: 'steamvr', label: 'SteamVR', kind: 'pcvr' },
+  { value: 'valve-index', label: 'Valve Index', kind: 'pcvr' },
+  { value: 'htc-vive', label: 'HTC Vive', kind: 'pcvr' },
+  { value: 'psvr2', label: 'PlayStation VR2', kind: 'console' },
+  { value: 'other', label: 'Other VR headset', kind: 'other' },
+];
+
+export const PLAY_STYLES = [
+  { value: 'casual', label: 'Casual' },
+  { value: 'competitive', label: 'Competitive' },
+  { value: 'both', label: 'Casual & competitive' },
+];
+
+export const LANGUAGES = [
+  { value: 'en', label: 'English' },
+  { value: 'es', label: 'Spanish' },
+  { value: 'fr', label: 'French' },
+  { value: 'de', label: 'German' },
+  { value: 'pt', label: 'Portuguese' },
+  { value: 'it', label: 'Italian' },
+  { value: 'nl', label: 'Dutch' },
+  { value: 'pl', label: 'Polish' },
+  { value: 'ru', label: 'Russian' },
+  { value: 'tr', label: 'Turkish' },
+  { value: 'ar', label: 'Arabic' },
+  { value: 'hi', label: 'Hindi' },
+  { value: 'ja', label: 'Japanese' },
+  { value: 'ko', label: 'Korean' },
+  { value: 'zh', label: 'Chinese' },
+  { value: 'sv', label: 'Swedish' },
+  { value: 'other', label: 'Other' },
+];
+
+export const AVAILABILITY_SLOTS = [
+  { value: 'weekday-morning', label: 'Weekday mornings' },
+  { value: 'weekday-afternoon', label: 'Weekday afternoons' },
+  { value: 'weekday-evening', label: 'Weekday evenings' },
+  { value: 'weekday-late', label: 'Weekday late nights' },
+  { value: 'weekend-morning', label: 'Weekend mornings' },
+  { value: 'weekend-afternoon', label: 'Weekend afternoons' },
+  { value: 'weekend-evening', label: 'Weekend evenings' },
+  { value: 'weekend-late', label: 'Weekend late nights' },
+];
+
+export const labelOf = (list, value) => (list || []).find((item) => item.value === value)?.label || null;
+
 export const REPORT_CATEGORIES = [
   { value: 'harassment', label: 'Harassment or bullying' },
   { value: 'hate', label: 'Hate speech' },
@@ -267,10 +317,29 @@ export function userDTO(row, viewerId = null, { games = null } = {}) {
           showGames: bool(row.show_games),
           showRegion: bool(row.show_region),
           showSocials: bool(row.show_socials),
+          showSteam: bool(row.show_steam),
+          showVr: bool(row.show_vr),
+          showAvailability: bool(row.show_availability),
         }
       : undefined,
     socials: self || bool(row.show_socials) ? parseJson(row.socials, {}) : undefined,
     gamingIds: self || bool(row.show_socials) ? parseJson(row.gaming_ids, {}) : undefined,
+    steamUsername: self || bool(row.show_steam) ? row.steam_username || null : null,
+    steamUrl: self || bool(row.show_steam) ? row.steam_url || null : null,
+    vrHeadset: self || bool(row.show_vr) ? row.vr_headset || null : null,
+    vrHeadsetLabel: self || bool(row.show_vr) ? labelOf(VR_HEADSETS, row.vr_headset) : null,
+    consoleIds: self || bool(row.show_socials) ? parseJson(row.console_ids, {}) : undefined,
+    availability: self || bool(row.show_availability) ? parseJson(row.availability, []) : [],
+    availabilityLabels: (self || bool(row.show_availability)
+      ? parseJson(row.availability, [])
+      : []
+    ).map((slot) => labelOf(AVAILABILITY_SLOTS, slot)).filter(Boolean),
+    playStyle: row.play_style || null,
+    playStyleLabel: labelOf(PLAY_STYLES, row.play_style),
+    language: row.language || null,
+    languageLabel: labelOf(LANGUAGES, row.language),
+    timezone: row.timezone || null,
+    skillLevel: row.skill_level || row.experience || null,
     games: self || bool(row.show_games) ? list : [],
     favoriteGame: (self || bool(row.show_games) ? list.find((g) => g.favorite) : null) || null,
     counts: {
