@@ -626,7 +626,7 @@ function seedDemoUsers(ownerId) {
       now() - 20 * DAY
     );
     for (const member of squad.members) {
-      if (!ids[member]) continue;
+      if (!ids[member]) return;
       const role = member === squad.members[0] ? 'moderator' : 'member';
       db.prepare('INSERT OR IGNORE INTO squad_members (squad_id, user_id, role, joined_at) VALUES (?,?,?,?)').run(
         id,
@@ -659,7 +659,7 @@ function seedDemoUsers(ownerId) {
       now() - 40 * DAY
     );
     community.members.forEach((member, index) => {
-      if (!ids[member]) continue;
+      if (!ids[member]) return;
       const role = index === 0 ? 'administrator' : index === 1 ? 'moderator' : 'member';
       db.prepare('INSERT OR IGNORE INTO community_members (community_id, user_id, role, joined_at) VALUES (?,?,?,?)').run(
         id,
