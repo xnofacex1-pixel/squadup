@@ -75,6 +75,7 @@ function Badge_count({ value }) {
 function Sidebar({ open, onClose }) {
   const { user, counts } = useApp();
   const isStaff = !!user?.role && user.role !== 'user';
+  const isOwner = user?.role === 'owner' || user?.isOwner === true;
   const location = useLocation();
 
   useEffect(() => {
@@ -103,7 +104,19 @@ function Sidebar({ open, onClose }) {
               <Badge_count value={item.badge ? counts[item.badge] : 0} />
             </NavLink>
           ))}
-          {isStaff && (
+          {isOwner && (
+            <>
+              <div className="nav-sep">Owner</div>
+              <NavLink
+                to="/owner"
+                className={({ isActive }) => `nav-link owner-console-link ${isActive ? 'active' : ''}`}
+              >
+                <Shield />
+                <span>OWNER CONSOLE</span>
+              </NavLink>
+            </>
+          )}
+          {isStaff && !isOwner && (
             <>
               <div className="nav-sep">Staff</div>
               <NavLink to="/owner" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
@@ -135,6 +148,7 @@ function Topbar({ onMenu, onSearch }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const toast = useToast();
   const { logout } = useApp();
+  const isOwner = user?.role === 'owner' || user?.isOwner === true;
 
   const signOut = async () => {
     setMenuOpen(false);
@@ -192,6 +206,15 @@ function Topbar({ onMenu, onSearch }) {
                 <button onClick={() => { setMenuOpen(false); navigate('/support'); }} role="menuitem">
                   <LifeBuoy /> Support
                 </button>
+                {isOwner && (
+                  <button
+                    onClick={() => { setMenuOpen(false); navigate('/owner'); }}
+                    role="menuitem"
+                    className="owner-item"
+                  >
+                    <Shield /> OWNER CONSOLE
+                  </button>
+                )}
                 <div className="menu-sep" />
                 <button onClick={signOut} role="menuitem" className="danger">
                   <LogOut /> Sign out
