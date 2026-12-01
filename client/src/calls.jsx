@@ -12,6 +12,7 @@ import {
   PhoneIncoming,
 } from 'lucide-react';
 import { callsApi, errorMessage } from './api.js';
+import { iceServers, loadIceServers, relayConfigured } from './ice.js';
 import { useApp } from './state.jsx';
 import { Avatar, Button, useToast } from './ui.jsx';
 
@@ -28,9 +29,6 @@ import { Avatar, Button, useToast } from './ui.jsx';
 const CallContext = createContext(null);
 export const useCall = () => useContext(CallContext);
 
-const ICE_SERVERS = [
-  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
-];
 const SPEAKING_THRESHOLD = 0.05;
 
 function fmtDuration(seconds) {
@@ -196,7 +194,7 @@ export function CallProvider({ children }) {
     (userId) => {
       const existing = peerMap.current.get(userId);
       if (existing) return existing.pc;
-      const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+      const pc = new RTCPeerConnection({ iceServers: iceServers() });
       const entry = { pc, pending: [] };
       peerMap.current.set(userId, entry);
 
@@ -364,6 +362,7 @@ export function CallProvider({ children }) {
     async ({ userIds, kind = 'direct', video = false, title, scopeId }) => {
       setError(null);
       setStatus('connecting');
+      await loadIceServers();
       try {
         const res = await callsApi.start({ userIds, kind, video, title, scopeId });
         const next = res.call;
@@ -389,6 +388,7 @@ export function CallProvider({ children }) {
     async (callId, { accept = false } = {}) => {
       setError(null);
       setStatus('connecting');
+      await loadIceServers();
       try {
         const res = accept ? await callsApi.accept(callId) : await callsApi.detail(callId);
         const next = res.call;
@@ -855,6 +855,12 @@ export function CallOverlay() {
 
         {showSettings && (
           <div className="call-settings">
+            {relayConfigured() === false && (
+              <p className="hint" style={{ gridColumn: '1 / -1' }}>
+                No TURN relay is configured on this server. Calls connect directly peer-to-peer and may
+                fail on restrictive mobile or corporate networks.
+              </p>
+            )}
             <label className="field">
               <span>Microphone</span>
               <select value={selection.mic} onChange={(e) => switchDevice('mic', e.target.value)}>

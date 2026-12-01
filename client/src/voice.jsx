@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Headphones, HeadphoneOff, Mic, MicOff, PhoneOff, Radio, ShieldAlert, Volume2 } from 'lucide-react';
 import { voiceApi } from './api.js';
+import { iceServers, loadIceServers, relayConfigured } from './ice.js';
 import { Avatar, Badge, Button, Empty } from './ui.jsx';
 
-const ICE_SERVERS = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
 const SPEAKING_THRESHOLD = 0.045;
 
 /**
@@ -67,7 +67,7 @@ export function useVoiceRoom({ roomKey, enabled = true, onError }) {
   const createPeer = useCallback(
     (peerId, initiator) => {
       if (peers.current.has(peerId)) return peers.current.get(peerId);
-      const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+      const pc = new RTCPeerConnection({ iceServers: iceServers() });
       peers.current.set(peerId, pc);
 
       localStream.current?.getTracks().forEach((track) => pc.addTrack(track, localStream.current));
@@ -265,6 +265,9 @@ export function useVoiceRoom({ roomKey, enabled = true, onError }) {
     if (joinedRef.current) return;
     setStatus('connecting');
     setError(null);
+    // Resolve relay/STUN configuration before the first peer connection so a
+    // TURN server is used from the start when one is configured.
+    await loadIceServers();
     if (!navigator.mediaDevices?.getUserMedia) {
       reportError('This browser does not expose microphone access (getUserMedia). Try a modern browser over HTTPS.');
       return;
@@ -493,6 +496,12 @@ export function VoicePanel({ roomKey, title = 'Voice room', hint, compact = fals
         )}
       </div>
       {hint && <p className="hint">{hint}</p>}
+      {connected && relayConfigured() === false && (
+        <p className="hint">
+          This server has no TURN relay configured, so audio connects directly between browsers. That
+          works on most home networks but can fail on restrictive mobile or corporate networks.
+        </p>
+      )}
     </div>
   );
 }

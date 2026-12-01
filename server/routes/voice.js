@@ -8,6 +8,44 @@ const router = express.Router();
 router.use(requireActive);
 
 /**
+ * ICE configuration for the browser's RTCPeerConnection.
+ *
+ * STUN alone only works when both peers can reach each other directly. Behind
+ * symmetric NAT or CGNAT (common on mobile networks) the media must be relayed,
+ * which needs TURN. The TURN username/credential stay on the server and are
+ * handed to signed-in clients at runtime so no secret is bundled into the
+ * client build. When TURN is not configured the response says so explicitly
+ * (turnConfigured: false) instead of implying calls work everywhere.
+ */
+router.get('/ice', (req, res) => {
+  const stunUrls = String(
+    process.env.STUN_URLS || 'stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302'
+  )
+    .split(',')
+    .map((url) => url.trim())
+    .filter(Boolean);
+
+  const turnUrl = String(process.env.TURN_URL || '').trim();
+  const username = String(process.env.TURN_USERNAME || '').trim();
+  const credential = String(process.env.TURN_CREDENTIAL || '').trim();
+  const turnConfigured = Boolean(turnUrl && username && credential);
+
+  const iceServers = [{ urls: stunUrls.length ? stunUrls : ['stun:stun.l.google.com:19302'] }];
+  if (turnConfigured) {
+    iceServers.push({
+      urls: turnUrl
+        .split(',')
+        .map((url) => url.trim())
+        .filter(Boolean),
+      username,
+      credential,
+    });
+  }
+
+  res.json({ iceServers, turnConfigured });
+});
+
+/**
  * Voice rooms are peer-to-peer WebRTC. This router never carries audio: it
  * validates room membership, tracks who is present, and relays SDP/ICE
  * signalling between participants over the authenticated WebSocket channel.
