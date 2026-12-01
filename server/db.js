@@ -318,6 +318,26 @@ CREATE TABLE IF NOT EXISTS audit_log (
   meta TEXT,
   created_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS calls (
+  id TEXT PRIMARY KEY,
+  host_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL DEFAULT 'direct',
+  title TEXT,
+  video INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'ringing',
+  created_at INTEGER NOT NULL,
+  ended_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS call_members (
+  call_id TEXT NOT NULL REFERENCES calls(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'invited',
+  joined_at INTEGER,
+  left_at INTEGER,
+  PRIMARY KEY (call_id, user_id)
+);
 `;
 
 let SQL = null;
@@ -440,6 +460,44 @@ export const db = {
   persist: flush,
 };
 
+/**
+ * Additive migrations. Every entry is applied only when the column is missing,
+ * so existing accounts, messages and communities are preserved on upgrade.
+ */
+const MIGRATIONS = [
+  ['users', 'steam_username', 'TEXT'],
+  ['users', 'steam_url', 'TEXT'],
+  ['users', 'vr_headset', 'TEXT'],
+  ['users', 'console_ids', 'TEXT'],
+  ['users', 'availability', 'TEXT'],
+  ['users', 'play_style', 'TEXT'],
+  ['users', 'language', 'TEXT'],
+  ['users', 'timezone', 'TEXT'],
+  ['users', 'skill_level', 'TEXT'],
+  ['users', 'show_steam', 'INTEGER NOT NULL DEFAULT 1'],
+  ['users', 'show_availability', 'INTEGER NOT NULL DEFAULT 1'],
+  ['users', 'show_vr', 'INTEGER NOT NULL DEFAULT 1'],
+  ['games', 'category', "TEXT NOT NULL DEFAULT 'pc'"],
+  ['games', 'modes', 'TEXT'],
+  ['games', 'vr_platforms', 'TEXT'],
+  ['games', 'is_vr', 'INTEGER NOT NULL DEFAULT 0'],
+];
+
+function migrate() {
+  for (const [table, column, def] of MIGRATIONS) {
+    let cols = [];
+    try {
+      cols = db.prepare(`PRAGMA table_info(${table})`).all();
+    } catch {
+      continue;
+    }
+    if (!cols.some((c) => c.name === column)) {
+      conn.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${def}`);
+      dirty = true;
+    }
+  }
+}
+
 export async function initDb() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
@@ -447,6 +505,7 @@ export async function initDb() {
   conn = fs.existsSync(DB_FILE) ? new SQL.Database(fs.readFileSync(DB_FILE)) : new SQL.Database();
   conn.exec('PRAGMA foreign_keys = ON;');
   conn.exec(SCHEMA);
+  migrate();
   flush();
   const shutdown = () => {
     flush();
