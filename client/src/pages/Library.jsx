@@ -234,10 +234,10 @@ export function GameLibrary() {
       const slugs = new Set(mine);
       let nextFavorite = favorite;
       if (opts.favorite) {
-        nextFavorite = favorite === game.slug ? null : game.slug;
-        if (nextFavorite) slugs.add(game.slug);
-        else slugs.delete(game.slug) || slugs.add(game.slug);
-        if (!nextFavorite) slugs.add(game.slug);
+        const turningOff = favorite === game.slug;
+        nextFavorite = turningOff ? null : game.slug;
+        // A favourite must also be in the library, but untoggling keeps the game itself.
+        if (!turningOff) slugs.add(game.slug);
       } else if (slugs.has(game.slug)) {
         slugs.delete(game.slug);
         if (nextFavorite === game.slug) nextFavorite = null;
