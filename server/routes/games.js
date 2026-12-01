@@ -37,7 +37,7 @@ function gameDTO(row, viewerId = null) {
     icon: row.icon,
     playerCount: players,
     inLibrary: !!mine,
-    favorite: !!(mine && mine.favorite),
+    favorite: !!(mine && mine.is_favorite),
   };
 }
 
@@ -106,7 +106,7 @@ router.get('/mine', (req, res) => {
   const rows = db
     .prepare(
       `SELECT g.* FROM games g JOIN user_games ug ON ug.game_id = g.id
-       WHERE ug.user_id = ? ORDER BY ug.favorite DESC, g.name ASC`
+       WHERE ug.user_id = ? ORDER BY ug.is_favorite DESC, g.name ASC`
     )
     .all(req.user.id);
   res.json({ games: rows.map((row) => gameDTO(row, req.user.id)) });
