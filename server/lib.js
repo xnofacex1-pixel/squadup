@@ -465,3 +465,44 @@ export function jsonList(value, fallback = []) {
   const parsed = parseJson(value, fallback);
   return Array.isArray(parsed) ? parsed : fallback;
 }
+
+/* ------------------------------------------------------------------ *
+ * Staff badges shown on public profiles
+ * ------------------------------------------------------------------ */
+
+const STAFF_LABELS = {
+  owner: { label: 'Owner', color: '#f5b942' },
+  'co-owner': { label: 'Co-Owner', color: '#f97316' },
+  'head-admin': { label: 'Head Admin', color: '#ef4444' },
+  administrator: { label: 'Administrator', color: '#f43f5e' },
+  'head-moderator': { label: 'Head Moderator', color: '#a855f7' },
+  moderator: { label: 'Moderator', color: '#8b5cf6' },
+  support: { label: 'Support Staff', color: '#22d3ee' },
+  developer: { label: 'Developer', color: '#34d399' },
+  helper: { label: 'Helper', color: '#60a5fa' },
+};
+
+export function staffPublicInfo(user) {
+  if (!user || !user.role || user.role === 'user') return null;
+  const builtin = STAFF_LABELS[user.role];
+  let label = builtin?.label || null;
+  let color = builtin?.color || null;
+  if (!label) {
+    try {
+      const row = db.prepare('SELECT label, color FROM staff_roles_custom WHERE key = ?').get(user.role);
+      if (row) {
+        label = row.label;
+        color = row.color;
+      }
+    } catch {
+      /* custom role table not present on very old databases */
+    }
+  }
+  return {
+    role: user.role,
+    label: label || user.role,
+    color,
+    badge: user.staff_badge || null,
+    since: user.staff_since || null,
+  };
+}
