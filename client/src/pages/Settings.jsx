@@ -31,6 +31,7 @@ import {
   Empty,
   ErrorState,
   Field,
+  InlineNote,
   Input,
   Loading,
   PageHead,
