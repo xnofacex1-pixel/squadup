@@ -26,12 +26,15 @@ const SORTS = [
 const PAGE_SIZE = 12;
 
 export function FindPlayers() {
-  const { games, platforms, regions, experienceLevels, setPresence } = useApp();
+  const { games, platforms, regions, experienceLevels, meta, setPresence } = useApp();
   const [params, setParams] = useSearchParams();
   const [filters, setFilters] = useState({
     q: params.get('q') || '',
     game: params.get('game') || '',
     platform: params.get('platform') || '',
+    vrHeadset: params.get('vrHeadset') || '',
+    language: params.get('language') || '',
+    playStyle: params.get('playStyle') || '',
     region: params.get('region') || '',
     experience: params.get('experience') || '',
     status: params.get('status') || '',
@@ -92,13 +95,24 @@ export function FindPlayers() {
   }, [result]);
 
   const activeCount = useMemo(
-    () => Object.values(filters).filter((value, index) => index < 6 && value).length,
+    () => Object.entries(filters).filter(([key, value]) => key !== 'sort' && value).length,
     [filters]
   );
 
   const reset = () => {
     setQuery('');
-    setFilters({ q: '', game: '', platform: '', region: '', experience: '', status: '', sort: 'active' });
+    setFilters({
+      q: '',
+      game: '',
+      platform: '',
+      vrHeadset: '',
+      language: '',
+      playStyle: '',
+      region: '',
+      experience: '',
+      status: '',
+      sort: 'active',
+    });
     setPage(1);
   };
 
@@ -167,6 +181,39 @@ export function FindPlayers() {
               {experienceLevels.map((level) => (
                 <option key={level.value} value={level.value}>
                   {level.label}
+                </option>
+              ))}
+            </Select>
+          </label>
+          <label className="field">
+            <span>VR headset</span>
+            <Select value={filters.vrHeadset} onChange={(event) => setFilter('vrHeadset', event.target.value)}>
+              <option value="">Any headset</option>
+              {(meta.vrHeadsets || []).map((headset) => (
+                <option key={headset.value} value={headset.value}>
+                  {headset.label}
+                </option>
+              ))}
+            </Select>
+          </label>
+          <label className="field">
+            <span>Language</span>
+            <Select value={filters.language} onChange={(event) => setFilter('language', event.target.value)}>
+              <option value="">Any language</option>
+              {(meta.languages || []).map((language) => (
+                <option key={language.value} value={language.value}>
+                  {language.label}
+                </option>
+              ))}
+            </Select>
+          </label>
+          <label className="field">
+            <span>Play style</span>
+            <Select value={filters.playStyle} onChange={(event) => setFilter('playStyle', event.target.value)}>
+              <option value="">Any style</option>
+              {(meta.playStyles || []).map((style) => (
+                <option key={style.value} value={style.value}>
+                  {style.label}
                 </option>
               ))}
             </Select>
