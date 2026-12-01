@@ -470,6 +470,41 @@ async function main() {
   const ownerLogin = await owner.post('/api/auth/login', { email: OWNER.email, password: OWNER.password });
   ok(ownerLogin.status === 200, 'owner account signs in with configured credentials', `status ${ownerLogin.status}`);
 
+  const ownerMe = await owner.get('/api/owner/me');
+  ok(
+    ownerMe.status === 200 && ownerMe.body?.isOwner === true && ownerMe.body?.role === 'owner',
+    'configured OWNER_EMAIL account is recognised as the owner',
+    `status ${ownerMe.status} ${JSON.stringify(ownerMe.body).slice(0, 200)}`
+  );
+  ok(
+    Array.isArray(ownerMe.body?.permissions) && ownerMe.body.permissions.includes('*'),
+    'owner account holds every owner permission',
+    JSON.stringify(ownerMe.body?.permissions)
+  );
+
+  const ownerSections = await Promise.all([
+    owner.get('/api/owner/overview'),
+    owner.get('/api/owner/members'),
+    owner.get('/api/owner/staff'),
+    owner.get('/api/owner/roles'),
+    owner.get('/api/owner/audit'),
+    owner.get('/api/owner/tickets'),
+  ]);
+  ok(
+    ownerSections.every((r) => r.status === 200),
+    'owner can open every owner console section',
+    ownerSections.map((r) => r.status).join(',')
+  );
+
+  const aliceOwnerMe = await alice.get('/api/owner/me');
+  ok(aliceOwnerMe.body?.isOwner === false, 'a normal account is not the owner');
+  const aliceOwnerOverview = await alice.get('/api/owner/overview');
+  ok(
+    aliceOwnerOverview.status === 403,
+    'a normal account cannot read owner console data',
+    `status ${aliceOwnerOverview.status}`
+  );
+
   const overview = await owner.get('/api/admin/overview');
   ok(
     overview.status === 200 && (overview.body?.totals?.users ?? 0) >= 3,
@@ -566,6 +601,51 @@ async function main() {
   ok(
     (squadAfter.body?.members || []).some((member) => member.id === bUser.id),
     'squad membership survives a server restart'
+  );
+
+  /* ---------------- owner role is authoritative and persistent ---------------- */
+  const intruderClient = new Client('intruder');
+  const intruderEmail = `intruder-${stamp}@squadup.test`;
+  const intruderUser = await signup(intruderClient, intruderEmail);
+  await onboard(intruderClient, intruderUser, `intruder${stamp}`, {});
+
+  await stopServer();
+  {
+    const Database = (await import('better-sqlite3')).default;
+    const raw = new Database(path.join(DATA_DIR, 'squadup.db'));
+    raw.prepare("UPDATE users SET role = 'owner' WHERE email = ? COLLATE NOCASE").run(intruderEmail);
+    raw.prepare("UPDATE users SET role = 'user' WHERE email = ? COLLATE NOCASE").run(OWNER.email);
+    raw.close();
+  }
+  await startServer();
+
+  const ownerAfter = new Client('owner-after');
+  const ownerRelogin = await ownerAfter.post('/api/auth/login', { email: OWNER.email, password: OWNER.password });
+  ok(ownerRelogin.status === 200, 'owner account still signs in after a restart', `status ${ownerRelogin.status}`);
+  const ownerMeAfter = await ownerAfter.get('/api/owner/me');
+  ok(
+    ownerMeAfter.body?.isOwner === true && ownerMeAfter.body?.role === 'owner',
+    'owner role is restored from OWNER_EMAIL after a restart',
+    JSON.stringify(ownerMeAfter.body || {}).slice(0, 200)
+  );
+
+  const intruderAfter = new Client('intruder-after');
+  const intruderLogin = await intruderAfter.post('/api/auth/login', {
+    email: intruderEmail,
+    password: 'TestPass!2345',
+  });
+  ok(intruderLogin.status === 200, 'previously promoted account can still sign in', `status ${intruderLogin.status}`);
+  const intruderMe = await intruderAfter.get('/api/owner/me');
+  ok(
+    intruderMe.body?.isOwner === false && intruderMe.body?.staff === false,
+    'a foreign account cannot keep the owner role',
+    JSON.stringify(intruderMe.body || {}).slice(0, 200)
+  );
+  const intruderOverview = await intruderAfter.get('/api/owner/overview');
+  ok(
+    intruderOverview.status === 403,
+    'a demoted account loses owner console access',
+    `status ${intruderOverview.status}`
   );
 
   /* ---------------- account deletion ---------------- */
