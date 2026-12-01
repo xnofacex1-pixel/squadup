@@ -363,6 +363,28 @@ export function Settings() {
                   checked={privacy.showRegion !== 0 && privacy.showRegion !== false}
                   onChange={(value) => setPrivacy((prev) => ({ ...prev, showRegion: value }))}
                 />
+                <Toggle
+                  label="Show my Steam profile"
+                  description="Your Steam username and profile link."
+                  checked={privacy.showSteam !== 0 && privacy.showSteam !== false}
+                  onChange={(value) => setPrivacy((prev) => ({ ...prev, showSteam: value }))}
+                />
+                <Toggle
+                  label="Show my VR headset"
+                  checked={privacy.showVr !== 0 && privacy.showVr !== false}
+                  onChange={(value) => setPrivacy((prev) => ({ ...prev, showVr: value }))}
+                />
+                <Toggle
+                  label="Show my gaming IDs and links"
+                  description="Console usernames and social links."
+                  checked={privacy.showSocials !== 0 && privacy.showSocials !== false}
+                  onChange={(value) => setPrivacy((prev) => ({ ...prev, showSocials: value }))}
+                />
+                <Toggle
+                  label="Show my play times"
+                  checked={privacy.showAvailability !== 0 && privacy.showAvailability !== false}
+                  onChange={(value) => setPrivacy((prev) => ({ ...prev, showAvailability: value }))}
+                />
                 <div className="row" style={{ justifyContent: 'flex-end' }}>
                   <Button variant="primary" icon={Save} loading={saving} onClick={() => save({ privacy })}>
                     Save privacy
