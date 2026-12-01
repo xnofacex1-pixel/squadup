@@ -147,3 +147,7 @@ export function categoryLabel(value) {
 export function pluralize(count, singular, plural) {
   return `${count} ${count === 1 ? singular : plural || `${singular}s`}`;
 }
+
+/* Aliases used by shared components */
+export const formatRelative = timeAgo;
+export const GAME_PLACEHOLDER = 'No favorite game yet';
