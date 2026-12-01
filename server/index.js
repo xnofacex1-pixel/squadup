@@ -97,8 +97,6 @@ app.use('/api/reports', reportRoutes);
 app.use('/api/security', securityRoutes);
 app.use('/api/owner', ownerRoutes);
 
-ensureOwner();
-
 app.use('/api', (req, res) => res.status(404).json({ error: 'Endpoint not found.' }));
 
 app.use(
@@ -136,6 +134,7 @@ await initDb();
 seedDatabase();
   ensureGames();
   purgeTestData();
+  ensureOwner();
 
 const server = http.createServer(app);
 initRealtime(server, { getUserFromToken: sessionUserFromToken });
