@@ -587,8 +587,13 @@ export function CallProvider({ children }) {
     [cameraOn, muted]
   );
 
-  /* resume an in-progress call after a refresh */
+  /* resume an in-progress call after a refresh (signed-in users only) */
   useEffect(() => {
+    if (!user) {
+      setCall(null);
+      setIncoming(null);
+      return undefined;
+    }
     let cancelled = false;
     callsApi
       .active()
