@@ -227,44 +227,12 @@ export function Settings() {
                   <dt>Username</dt>
                   <dd>@{data.account?.username}</dd>
                   <dt>Email</dt>
-                  <dd>
-                    {data.account?.email}{' '}
-                    {data.account?.emailVerified ? (
-                      <Badge tone="badge-ok" icon={Check}>
-                        Verified
-                      </Badge>
-                    ) : (
-                      <Badge tone="badge-warn">Unverified</Badge>
-                    )}
-                  </dd>
+                  <dd>{data.account?.email}</dd>
                   <dt>Member since</dt>
                   <dd>{timeAgo(data.account?.createdAt)}</dd>
                   <dt>Role</dt>
                   <dd>{data.account?.role || 'member'}</dd>
                 </dl>
-
-                {!data.account?.emailVerified && (
-                  <div className="row row-between wrap">
-                    <p className="hint" style={{ margin: 0 }}>
-                      Verify your email to secure your account.
-                    </p>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      icon={Mail}
-                      onClick={async () => {
-                        try {
-                          await authApi.resendVerification();
-                          toast.success('Verification email requested.');
-                        } catch (err) {
-                          toast.error(errorMessage(err));
-                        }
-                      }}
-                    >
-                      Resend verification
-                    </Button>
-                  </div>
-                )}
 
                 <ChangeUsernameForm current={data.account?.username} onSaved={load} />
               </div>
