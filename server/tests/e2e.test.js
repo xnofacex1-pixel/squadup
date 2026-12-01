@@ -138,6 +138,7 @@ async function startServer() {
       PORT: String(PORT),
       DATA_DIR,
       SEED_DEMO: 'true',
+      SQUADUP_KEEP_TEST_ACCOUNTS: '1',
       OWNER_EMAIL: OWNER.email,
       OWNER_PASSWORD: OWNER.password,
       APP_URL: BASE,

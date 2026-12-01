@@ -141,6 +141,12 @@ function sweepOrphans() {
  * Safe to run on every boot: it is idempotent and never touches real accounts.
  */
 export function purgeTestData({ log = true } = {}) {
+  // The e2e harness creates its own @squadup.test fixtures and restarts the
+  // server to prove data survives; those fixtures must not be purged mid-run.
+  if (process.env.SQUADUP_KEEP_TEST_ACCOUNTS === '1') {
+    return { deleted: [], kept: 0, orphanRows: 0, remappedGames: 0, skipped: true };
+  }
+
   const users = db.prepare('SELECT id, email, username, role, created_at FROM users').all();
   const doomed = users.filter(isTestAccount);
   const kept = users.filter((u) => !isTestAccount(u));
