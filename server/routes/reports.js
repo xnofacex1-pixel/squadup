@@ -45,7 +45,11 @@ function resolveTarget(type, id) {
 router.post('/', rateLimit({ windowMs: 60 * 60_000, max: 12 }), (req, res) => {
   const targetType = oneOf(req.body?.targetType, TARGET_TYPES, 'targetType');
   const targetId = requireText(req.body?.targetId, { max: 120, field: 'Target' });
-  const category = oneOf(req.body?.category, REPORT_CATEGORIES, 'category');
+  const category = oneOf(
+    req.body?.category,
+    REPORT_CATEGORIES.map((entry) => (typeof entry === 'string' ? entry : entry.value)),
+    'category'
+  );
   const explanation = cleanText(req.body?.explanation || '', { max: 2000, field: 'Explanation' });
   if (!explanation) fail(400, 'Please explain what is wrong so moderators can review it.');
   const target = resolveTarget(targetType, targetId);
