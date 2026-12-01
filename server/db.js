@@ -481,6 +481,8 @@ const MIGRATIONS = [
   ['games', 'modes', 'TEXT'],
   ['games', 'vr_platforms', 'TEXT'],
   ['games', 'is_vr', 'INTEGER NOT NULL DEFAULT 0'],
+  ['call_members', 'muted', 'INTEGER NOT NULL DEFAULT 0'],
+  ['call_members', 'video', 'INTEGER NOT NULL DEFAULT 0'],
 ];
 
 function migrate() {

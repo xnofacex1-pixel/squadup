@@ -8,7 +8,8 @@ import { initDb, flush, db, UPLOAD_DIR } from './db.js';
 import { attachUser, sessionUserFromToken, cleanupSessions } from './auth.js';
 import { initRealtime } from './realtime.js';
 import { HttpError, REGIONS, PLATFORMS, EXPERIENCE_LEVELS, REPORT_CATEGORIES } from './lib.js';
-import { seedDatabase } from './seed.js';
+import { seedDatabase, ensureGames } from './seed.js';
+import { purgeTestData } from './cleanup.js';
 import { mailConfigured } from './mailer.js';
 
 import authRoutes from './routes/auth.js';
@@ -22,6 +23,8 @@ import adminRoutes from './routes/admin.js';
 import supportRoutes from './routes/support.js';
 import uploadRoutes from './routes/uploads.js';
 import voiceRoutes from './routes/voice.js';
+import gameRoutes from './routes/games.js';
+import callRoutes from './routes/calls.js';
 import reportRoutes from './routes/reports.js';
 
 const PORT = Number(process.env.PORT || 3000);
@@ -81,6 +84,8 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/support', supportRoutes);
 app.use('/api/uploads', uploadRoutes);
 app.use('/api/voice', voiceRoutes);
+app.use('/api/games', gameRoutes);
+app.use('/api/calls', callRoutes);
 app.use('/api/reports', reportRoutes);
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Endpoint not found.' }));
@@ -118,6 +123,8 @@ app.use((err, req, res, next) => {
 
 await initDb();
 seedDatabase();
+  ensureGames();
+  purgeTestData();
 
 const server = http.createServer(app);
 initRealtime(server, { getUserFromToken: sessionUserFromToken });
