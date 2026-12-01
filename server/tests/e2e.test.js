@@ -279,6 +279,34 @@ async function main() {
     'player discovery excludes the current user'
   );
 
+  /* ---------------- game library endpoints ---------------- */
+  const catalog = await alice.get('/api/games');
+  ok(
+    catalog.status === 200 && (catalog.body?.items || []).length > 0 && typeof catalog.body?.total === 'number',
+    'game library catalog returns real rows',
+    `status ${catalog.status} items ${(catalog.body?.items || []).length}`
+  );
+  const popular = await alice.get('/api/games?sort=popular&limit=5');
+  ok(
+    popular.status === 200 && (popular.body?.items || []).length > 0 && popular.body.items.length <= 5,
+    'game library supports sorting and pagination',
+    `status ${popular.status}`
+  );
+  const vrOnly = await alice.get('/api/games?vr=only&limit=50');
+  ok(
+    vrOnly.status === 200 &&
+      (vrOnly.body?.items || []).length > 0 &&
+      vrOnly.body.items.every((game) => game.isVr === true),
+    'VR filter returns only VR titles',
+    `status ${vrOnly.status} items ${(vrOnly.body?.items || []).length}`
+  );
+  const myGames = await alice.get('/api/games/mine');
+  ok(
+    myGames.status === 200 && Array.isArray(myGames.body?.games),
+    'my game library loads for the signed-in player',
+    `status ${myGames.status}`
+  );
+
   /* ---------------- friend requests ---------------- */
   const selfReq = await alice.post('/api/friends/requests', { userId: aUser.id });
   ok(selfReq.status === 400, 'cannot send a friend request to yourself', `status ${selfReq.status}`);
