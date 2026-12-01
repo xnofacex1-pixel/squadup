@@ -17,7 +17,7 @@ import {
   UserRound,
   Users,
 } from 'lucide-react';
-import { authApi, errorMessage, friendsApi, usersApi } from '../api.js';
+import { authApi, errorMessage, friendsApi, securityApi, usersApi } from '../api.js';
 import { useApp } from '../state.jsx';
 import { timeAgo } from '../format.js';
 import { GamePicker } from '../components.jsx';
@@ -517,6 +517,9 @@ export function Settings() {
           {section === 'security' && (
             <>
               <ChangePasswordForm />
+              <PresenceCard />
+              <SessionsCard />
+              <TwoFactorCard />
               <Card>
                 <CardHead title="Delete account" icon={Trash2} />
                 <p className="hint">
@@ -865,6 +868,355 @@ function BlockedUsers({ data, onChanged }) {
               </Button>
             </div>
           ))}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * Presence + custom status
+ * ------------------------------------------------------------------ */
+
+const PRESENCE_OPTIONS = [
+  { value: 'online', label: 'Online', hint: 'Available to play' },
+  { value: 'away', label: 'Away', hint: 'Shown as away' },
+  { value: 'dnd', label: 'Do not disturb', hint: 'Shown with a red dot' },
+  { value: 'invisible', label: 'Invisible', hint: 'Appear offline to everyone' },
+];
+
+function PresenceCard() {
+  const { user, patchUser } = useApp();
+  const toast = useToast();
+  const [status, setStatus] = useState(user?.status || 'online');
+  const [custom, setCustom] = useState(user?.customStatus || '');
+  const [saving, setSaving] = useState(false);
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      const result = await securityApi.setPresence({ status, customStatus: custom });
+      patchUser?.({ status: result.status, customStatus: result.customStatus });
+      toast.success('Status updated.');
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Card>
+      <CardHead title="Online status" icon={Users} />
+      <div className="stack">
+        <Field label="Availability" hint="Invisible keeps you signed in but hides you from other players.">
+          <Select value={status} onChange={(event) => setStatus(event.target.value)}>
+            {PRESENCE_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label} — {option.hint}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Custom status" hint="Up to 80 characters, shown next to your name.">
+          <Input
+            value={custom}
+            onChange={(event) => setCustom(event.target.value)}
+            maxLength={80}
+            placeholder="Looking for a Valorant squad"
+          />
+        </Field>
+        <div className="row" style={{ justifyContent: 'flex-end' }}>
+          <Button variant="primary" icon={Save} loading={saving} onClick={save}>
+            Save status
+          </Button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * Devices and sessions
+ * ------------------------------------------------------------------ */
+
+function deviceLabel(userAgent) {
+  const ua = String(userAgent || '');
+  if (!ua) return 'Unknown device';
+  const browser = /Edg\//.test(ua)
+    ? 'Edge'
+    : /OPR\//.test(ua)
+      ? 'Opera'
+      : /Firefox\//.test(ua)
+        ? 'Firefox'
+        : /Chrome\//.test(ua)
+          ? 'Chrome'
+          : /Safari\//.test(ua)
+            ? 'Safari'
+            : 'Browser';
+  const os = /Windows/.test(ua)
+    ? 'Windows'
+    : /iPhone|iPad|iPod/.test(ua)
+      ? 'iOS'
+      : /Android/.test(ua)
+        ? 'Android'
+        : /Mac OS X/.test(ua)
+          ? 'macOS'
+          : /Linux/.test(ua)
+            ? 'Linux'
+            : 'Unknown OS';
+  return `${browser} on ${os}`;
+}
+
+function SessionsCard() {
+  const toast = useToast();
+  const [sessions, setSessions] = useState(null);
+  const [error, setError] = useState(null);
+  const [working, setWorking] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const data = await securityApi.sessions();
+      setSessions(data.sessions || []);
+      setError(null);
+    } catch (err) {
+      setError(errorMessage(err));
+      setSessions([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const revoke = async (session) => {
+    setWorking(true);
+    try {
+      const result = await securityApi.revokeSession(session.id);
+      toast.success(result?.signedOut ? 'Signed out of this device.' : 'Session revoked.');
+      await load();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  const revokeOthers = async () => {
+    setWorking(true);
+    try {
+      const result = await securityApi.revokeOthers();
+      toast.success(`Signed out ${result?.revoked ?? 0} other session(s).`);
+      await load();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  return (
+    <Card>
+      <CardHead
+        title="Devices and sessions"
+        icon={Monitor}
+        action={
+          <Button size="sm" variant="outline" loading={working} onClick={revokeOthers}>
+            Sign out other sessions
+          </Button>
+        }
+      />
+      {error && <InlineNote tone="error">{error}</InlineNote>}
+      {sessions === null ? (
+        <Loading label="Loading sessions…" />
+      ) : sessions.length === 0 ? (
+        <Empty icon={Monitor} title="No active sessions" />
+      ) : (
+        <ul className="list">
+          {sessions.map((session) => (
+            <li key={session.id} className="list-row">
+              <Monitor size={18} />
+              <div className="grow">
+                <strong>{deviceLabel(session.userAgent)}</strong>
+                <div className="muted small">
+                  {session.ip ? `${session.ip} · ` : ''}
+                  last active {session.lastUsed ? timeAgo(session.lastUsed) : 'just now'} · signed in{' '}
+                  {timeAgo(session.createdAt)}
+                </div>
+              </div>
+              {session.current ? (
+                <Badge tone="badge-ok">This device</Badge>
+              ) : (
+                <Button size="sm" variant="ghost" disabled={working} onClick={() => revoke(session)}>
+                  Revoke
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * Two-factor authentication (optional)
+ * ------------------------------------------------------------------ */
+
+function TwoFactorCard() {
+  const toast = useToast();
+  const [info, setInfo] = useState(null);
+  const [setup, setSetup] = useState(null);
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [codes, setCodes] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      setInfo(await securityApi.twoFactor());
+    } catch (err) {
+      toast.error(errorMessage(err));
+      setInfo({ enabled: false });
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const start = async () => {
+    setBusy(true);
+    try {
+      setSetup(await securityApi.startTwoFactor());
+      setCodes(null);
+      setCode('');
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const enable = async () => {
+    setBusy(true);
+    try {
+      const result = await securityApi.enableTwoFactor({ code: code.trim() });
+      setCodes(result.backupCodes || []);
+      setSetup(null);
+      setCode('');
+      toast.success('Two-factor authentication enabled.');
+      await load();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const disable = async () => {
+    setBusy(true);
+    try {
+      await securityApi.disableTwoFactor({ password, code: code.trim() });
+      setPassword('');
+      setCode('');
+      setCodes(null);
+      toast.success('Two-factor authentication disabled.');
+      await load();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const regenerate = async () => {
+    setBusy(true);
+    try {
+      const result = await securityApi.backupCodes({ password });
+      setCodes(result.backupCodes || []);
+      toast.success('New backup codes generated.');
+      await load();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card>
+      <CardHead
+        title="Two-factor authentication"
+        icon={Lock}
+        action={info ? <Badge tone={info.enabled ? 'badge-ok' : ''}>{info.enabled ? 'Enabled' : 'Optional'}</Badge> : null}
+      />
+      {!info ? (
+        <Loading label="Checking two-factor status…" />
+      ) : (
+        <div className="stack">
+          <p className="hint">
+            Add a 6-digit code from an authenticator app when you sign in. This is optional — you can turn it off again
+            at any time.
+          </p>
+
+          {info.enabled ? (
+            <>
+              <p className="muted small">{info.backupCodesLeft ?? 0} unused backup code(s) remaining.</p>
+              <Field label="Current password" hint="Required to change two-factor settings.">
+                <Input type="password" value={password} onChange={(event) => setPassword(event.target.value)} />
+              </Field>
+              <Field label="Authentication code (optional)">
+                <Input value={code} onChange={(event) => setCode(event.target.value)} inputMode="numeric" maxLength={8} />
+              </Field>
+              <div className="row wrap">
+                <Button variant="outline" loading={busy} disabled={!password} onClick={regenerate}>
+                  New backup codes
+                </Button>
+                <Button variant="danger" loading={busy} disabled={!password} onClick={disable}>
+                  Disable two-factor
+                </Button>
+              </div>
+            </>
+          ) : setup ? (
+            <>
+              <Field label="Add this key to your authenticator app">
+                <Input readOnly value={setup.manualEntry || setup.secret} />
+              </Field>
+              <p className="hint">Or open this link on the device with your authenticator app:</p>
+              <p className="small" style={{ wordBreak: 'break-all' }}>{setup.otpauth}</p>
+              <Field label="Enter the 6-digit code to confirm">
+                <Input value={code} onChange={(event) => setCode(event.target.value)} inputMode="numeric" maxLength={8} />
+              </Field>
+              <div className="row">
+                <Button variant="primary" loading={busy} disabled={code.trim().length < 6} onClick={enable}>
+                  Enable two-factor
+                </Button>
+                <Button variant="ghost" onClick={() => setSetup(null)}>
+                  Cancel
+                </Button>
+              </div>
+            </>
+          ) : (
+            <div className="row">
+              <Button variant="outline" loading={busy} onClick={start}>
+                Set up two-factor authentication
+              </Button>
+            </div>
+          )}
+
+          {codes && (
+            <div className="stack-sm">
+              <InlineNote tone="ok">Save these backup codes somewhere safe. Each one works once.</InlineNote>
+              <div className="row wrap">
+                {codes.map((entry) => (
+                  <code key={entry} className="chip">
+                    {entry}
+                  </code>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </Card>
