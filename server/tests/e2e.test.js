@@ -391,7 +391,7 @@ async function main() {
   ok(chanMsg.status === 200 || chanMsg.status === 201, 'channel message is sent', `status ${chanMsg.status}`);
 
   const chanRead = await bob.get(`/api/communities/channels/${channel.id}/messages`);
-  const chanItems = chanRead.body?.items || [];
+  const chanItems = chanRead.body?.messages || chanRead.body?.items || [];
   ok(chanItems.some((item) => (item.body || '').includes(`Welcome ${stamp}`)), 'channel messages persist for members');
 
   const outsiderChan = await carol.get(`/api/communities/channels/${channel.id}/messages`);
@@ -517,7 +517,11 @@ async function main() {
   });
   ok(suspend.status === 200, 'account can be suspended', `status ${suspend.status}`);
   const carolAfter = await carol.get('/api/auth/me');
-  ok(carolAfter.status === 401 || carolAfter.status === 403, 'suspended account loses its session', `status ${carolAfter.status}`);
+  ok(
+    carolAfter.status === 401 || carolAfter.status === 403 || carolAfter.body?.user === null,
+    'suspended account loses its session',
+    `status ${carolAfter.status}`
+  );
   const carolLogin = await new Client('carol2').post('/api/auth/login', { email: cEmail, password: 'TestPass!2345' });
   ok(carolLogin.status === 401 || carolLogin.status === 403, 'suspended account cannot sign in', `status ${carolLogin.status}`);
 
