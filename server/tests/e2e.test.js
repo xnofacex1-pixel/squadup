@@ -611,11 +611,13 @@ async function main() {
 
   await stopServer();
   {
-    const Database = (await import('better-sqlite3')).default;
-    const raw = new Database(path.join(DATA_DIR, 'squadup.db'));
-    raw.prepare("UPDATE users SET role = 'owner' WHERE email = ? COLLATE NOCASE").run(intruderEmail);
-    raw.prepare("UPDATE users SET role = 'user' WHERE email = ? COLLATE NOCASE").run(OWNER.email);
-    raw.close();
+    // Simulate an ownership hijack directly in the database, then restart:
+    // the server must restore the configured OWNER_EMAIL account and demote
+    // whoever else was marked as owner.
+    const { execFileSync } = await import('node:child_process');
+    const dbFile = path.join(DATA_DIR, 'squadup.db');
+    execFileSync('sqlite3', [dbFile, `UPDATE users SET role = 'owner' WHERE email = '${intruderEmail}' COLLATE NOCASE;`]);
+    execFileSync('sqlite3', [dbFile, `UPDATE users SET role = 'user' WHERE email = '${OWNER.email}' COLLATE NOCASE;`]);
   }
   await startServer();
 
