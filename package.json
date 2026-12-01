@@ -12,7 +12,7 @@
     "start": "node server/index.js",
     "dev": "node server/index.js",
     "seed": "node server/seed.js",
-    "test": "node server/tests/smoke.test.js"
+    "test": "node server/tests/e2e.test.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",
