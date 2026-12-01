@@ -71,31 +71,14 @@ router.post(
     db.prepare(
       `INSERT INTO users (id, email, password_hash, username, display_name, role, state, onboarding_complete,
         email_verified, verify_token, created_at, last_seen)
-       VALUES (?,?,?,NULL,NULL,'user','active',0,0,?,?,?)`
-    ).run(id, email, hashPassword(password), randomToken(), now(), now());
+       VALUES (?,?,?,NULL,NULL,'user','active',0,1,NULL,?,?)`
+    ).run(id, email, hashPassword(password), now(), now());
     db.prepare('INSERT INTO user_settings (user_id) VALUES (?)').run(id);
 
     const user = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
     createSession(req, res, id);
 
-    const verifyToken = user.verify_token;
-    const link = `${baseUrl(req)}/verify-email?token=${verifyToken}`;
-    const delivery = await sendMail({
-      to: email,
-      subject: 'Verify your SquadUp email',
-      text: `Welcome to SquadUp!\n\nConfirm your email address to secure your account:\n${link}\n\nIf you did not create this account you can ignore this message.`,
-      html: `<p>Welcome to SquadUp!</p><p><a href="${link}">Verify your email address</a></p>`,
-    });
-
-    res.status(201).json(
-      publicSession(user, req, {
-        emailVerification: {
-          delivered: delivery.delivered,
-          reason: delivery.reason || null,
-          link: delivery.delivered ? null : link,
-        },
-      })
-    );
+    res.status(201).json(publicSession(user, req));
   }
 );
 
@@ -116,6 +99,18 @@ router.post(
     }
     if (user.state === 'suspended') {
       fail(403, 'This account is suspended. Contact support if you believe this is a mistake.', { code: 'suspended' });
+    }
+    if (user.twofa_enabled) {
+      const code = String(req.body?.code || req.body?.totp || '').trim();
+      if (!code) {
+        return res.status(401).json({
+          error: 'Enter the 6-digit code from your authenticator app.',
+          code: '2fa_required',
+        });
+      }
+      if (!verifyUserCode(user, code)) {
+        return res.status(401).json({ error: 'That authentication code is not valid.', code: '2fa_invalid' });
+      }
     }
     db.prepare('UPDATE users SET last_seen = ? WHERE id = ?').run(now(), user.id);
     createSession(req, res, user.id);
