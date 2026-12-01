@@ -1,5 +1,6 @@
 import { db, now, newId } from './db.js';
 import { isOnline } from './realtime.js';
+import { hasPermission, PERMISSIONS } from './roles.js';
 
 export { now, newId };
 
