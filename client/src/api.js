@@ -200,6 +200,25 @@ export const communitiesApi = {
   voice: (id) => api.get(`/communities/${id}/voice`),
 };
 
+export const gamesApi = {
+  list: (query) => api.get('/games', query),
+  mine: () => api.get('/games/mine'),
+  detail: (slug) => api.get(`/games/${encodeURIComponent(slug)}`),
+};
+
+export const callsApi = {
+  active: () => api.get('/calls/active'),
+  history: () => api.get('/calls/history'),
+  start: (body) => api.post('/calls', body),
+  detail: (id) => api.get(`/calls/${id}`),
+  accept: (id) => api.post(`/calls/${id}/accept`),
+  decline: (id) => api.post(`/calls/${id}/decline`),
+  leave: (id) => api.post(`/calls/${id}/leave`),
+  end: (id) => api.post(`/calls/${id}/end`),
+  invite: (id, userIds) => api.post(`/calls/${id}/invite`, { userIds }),
+  setState: (id, body) => api.patch(`/calls/${id}/state`, body),
+};
+
 export const adminApi = {
   overview: () => api.get('/admin/overview'),
   users: (query) => api.get('/admin/users', query),
