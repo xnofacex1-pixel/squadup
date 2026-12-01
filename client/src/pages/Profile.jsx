@@ -4,12 +4,15 @@ import {
   ArrowLeft,
   Ban,
   CalendarDays,
+  Clock,
   Flag,
   Gamepad2,
   Globe2,
+  Headset,
   Lock,
   MessageSquare,
   Monitor,
+  Phone,
   ShieldOff,
   Sparkles,
   Swords,
@@ -17,9 +20,11 @@ import {
   UserMinus,
   UserPlus,
   Users,
+  Video,
 } from 'lucide-react';
 import { conversationsApi, errorMessage, friendsApi, usersApi } from '../api.js';
 import { useApp } from '../state.jsx';
+import { useCall } from '../calls.jsx';
 import { formatMonthYear, gameColor, timeAgo } from '../format.js';
 import { CommunityCard, ReportModal, SquadCard } from '../components.jsx';
 import {
@@ -46,6 +51,7 @@ const EXPERIENCE_LABEL = {
 export function Profile() {
   const { id } = useParams();
   const { user: me, patchUser } = useApp();
+  const { startCall } = useCall();
   const toast = useToast();
   const navigate = useNavigate();
   const [data, setData] = useState(null);
@@ -54,6 +60,7 @@ export function Profile() {
   const [reporting, setReporting] = useState(false);
   const [confirmBlock, setConfirmBlock] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [callBusy, setCallBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -87,8 +94,26 @@ export function Profile() {
     }
   };
 
-  const message = async () => {
-    setBusy(true);
+  /* Starts a real WebRTC call through the shared CallProvider; the overlay
+     renders only once signalling and media actually connect. */
+  const callUser = async (video) => {
+    setCallBusy(true);
+    try {
+      const created = await startCall({
+        userIds: [profile.id],
+        kind: 'direct',
+        video,
+        title: `${video ? 'Video' : 'Voice'} call with @${profile.username}`,
+      });
+      navigate(`/calls/${created.id}`);
+    } catch (err) {
+      toast.error(errorMessage(err, 'Could not start the call.'));
+    } finally {
+      setCallBusy(false);
+    }
+  };
+
+  const message = async () => {    setBusy(true);
     try {
       const res = await conversationsApi.open({ userId: profile.id });
       const conversation = res.conversation || res;
@@ -169,6 +194,12 @@ export function Profile() {
                   <>
                     <Button variant="primary" icon={MessageSquare} loading={busy} onClick={message}>
                       Message
+                    </Button>
+                    <Button variant="outline" icon={Phone} loading={callBusy} onClick={() => callUser(false)}>
+                      Voice call
+                    </Button>
+                    <Button variant="outline" icon={Video} loading={callBusy} onClick={() => callUser(true)}>
+                      Video call
                     </Button>
                     <Button variant="outline" icon={UserMinus} onClick={() => setConfirmRemove(true)}>
                       Remove friend
