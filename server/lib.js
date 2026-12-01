@@ -191,7 +191,9 @@ export const paged = (items, total, page, limit) => ({
 export const presenceOf = (user) => {
   if (!user) return 'offline';
   if (user.state !== 'active') return 'offline';
-  if (bool(user.show_online) === false && false) return 'offline';
+  const manual = String(user.status || '').toLowerCase();
+  if (manual === 'invisible' || manual === 'offline') return 'offline';
+  if (manual === 'away' || manual === 'dnd') return manual;
   return isOnline(user.id) ? 'online' : 'offline';
 };
 
@@ -357,9 +359,7 @@ export function userDTO(row, viewerId = null, { games = null } = {}) {
 }
 
 export function isAdmin(userId) {
-  if (!userId) return false;
-  const row = db.prepare('SELECT role, state FROM users WHERE id = ?').get(userId);
-  return !!row && row.role === 'admin' && row.state === 'active';
+  return hasPermission(userId, PERMISSIONS.adminAccess);
 }
 
 export function getUserById(id) {
