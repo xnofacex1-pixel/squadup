@@ -915,6 +915,53 @@ img { display: block; max-width: 100%; }
 .menu button svg { width: 15px; height: 15px; }
 .menu button:hover { background: var(--panel-3); color: var(--text); }
 .menu button.danger { color: #fda4af; }
+
+/* ---- Owner console affordances (only rendered for the owner account) ---- */
+.owner-console-link {
+  margin-top: 2px;
+  background: linear-gradient(90deg, rgba(255, 209, 102, 0.18), rgba(34, 211, 238, 0.1));
+  border: 1px solid rgba(255, 209, 102, 0.42);
+  color: #ffe6a3;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.owner-console-link svg {
+  color: #ffd166;
+  opacity: 1;
+}
+
+.owner-console-link:hover {
+  background: linear-gradient(90deg, rgba(255, 209, 102, 0.28), rgba(34, 211, 238, 0.16));
+  border-color: rgba(255, 209, 102, 0.66);
+  color: #fff;
+}
+
+.owner-console-link.active {
+  background: linear-gradient(90deg, rgba(255, 209, 102, 0.3), rgba(34, 211, 238, 0.18));
+  border-color: rgba(255, 209, 102, 0.8);
+  color: #fff;
+  box-shadow: inset 2px 0 0 #ffd166;
+}
+
+.menu button.owner-item {
+  color: #ffd166;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.menu button.owner-item:hover {
+  background: rgba(255, 209, 102, 0.14);
+  color: #fff;
+}
+
+.owner-console-btn {
+  box-shadow: 0 0 0 1px rgba(255, 209, 102, 0.5), 0 8px 24px -12px rgba(255, 209, 102, 0.6);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
 .menu button.danger:hover { background: rgba(239, 68, 68, 0.14); }
 .menu-sep { height: 1px; background: var(--line); margin: 5px 4px; }
 

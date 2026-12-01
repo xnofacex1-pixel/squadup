@@ -7,6 +7,7 @@ import {
   Gamepad2,
   MessageSquare,
   Search,
+  Shield,
   Sparkles,
   Swords,
   UserPlus,
@@ -34,6 +35,7 @@ import {
 
 export function Dashboard() {
   const { user, refreshCounts, setPresence } = useApp();
+  const isOwner = user?.role === 'owner' || user?.isOwner === true;
   const toast = useToast();
   const navigate = useNavigate();
   const [data, setData] = useState(null);
@@ -112,6 +114,11 @@ export function Dashboard() {
             <Button variant="outline" icon={Swords} onClick={() => navigate('/squads')}>
               My squads
             </Button>
+            {isOwner && (
+              <Button variant="primary" icon={Shield} className="owner-console-btn" onClick={() => navigate('/owner')}>
+                OWNER CONSOLE
+              </Button>
+            )}
           </>
         }
       />
