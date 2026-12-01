@@ -483,7 +483,181 @@ const MIGRATIONS = [
   ['games', 'is_vr', 'INTEGER NOT NULL DEFAULT 0'],
   ['call_members', 'muted', 'INTEGER NOT NULL DEFAULT 0'],
   ['call_members', 'video', 'INTEGER NOT NULL DEFAULT 0'],
+  ['users', 'status', "TEXT NOT NULL DEFAULT 'online'"],
+  ['users', 'custom_status', 'TEXT'],
+  ['users', 'banner_url', 'TEXT'],
+  ['users', 'twofa_secret', 'TEXT'],
+  ['users', 'twofa_enabled', 'INTEGER NOT NULL DEFAULT 0'],
+  ['users', 'twofa_backup', 'TEXT'],
+  ['users', 'staff_badge', 'TEXT'],
+  ['users', 'staff_since', 'INTEGER'],
+  ['messages', 'reply_to', 'TEXT'],
+  ['messages', 'edited_at', 'INTEGER'],
+  ['messages', 'pinned', 'INTEGER NOT NULL DEFAULT 0'],
+  ['channel_messages', 'reply_to', 'TEXT'],
+  ['channel_messages', 'edited_at', 'INTEGER'],
+  ['channel_messages', 'pinned', 'INTEGER NOT NULL DEFAULT 0'],
+  ['support_tickets', 'attachment_url', 'TEXT'],
+  ['support_tickets', 'priority', "TEXT NOT NULL DEFAULT 'normal'"],
+  ['support_tickets', 'assigned_to', 'TEXT'],
+  ['support_tickets', 'closed_at', 'INTEGER'],
+  ['sessions', 'ip', 'TEXT'],
+  ['sessions', 'last_used', 'INTEGER'],
+  ['communities', 'welcome_message', 'TEXT'],
+  ['reports', 'assigned_to', 'TEXT'],
+  ['reports', 'notes', 'TEXT'],
 ];
+
+/**
+ * Tables added after the original schema. Kept separate so existing databases
+ * only gain new tables and never lose data.
+ */
+const EXTRA_SCHEMA = `
+CREATE TABLE IF NOT EXISTS staff_roles_custom (
+  key TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  perms TEXT NOT NULL,
+  rank INTEGER NOT NULL DEFAULT 30,
+  color TEXT,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS login_challenges (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS message_reactions (
+  message_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  emoji TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (message_id, user_id, emoji)
+);
+
+CREATE TABLE IF NOT EXISTS channel_reactions (
+  message_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  emoji TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (message_id, user_id, emoji)
+);
+
+CREATE TABLE IF NOT EXISTS saved_messages (
+  user_id TEXT NOT NULL,
+  message_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, message_id)
+);
+
+CREATE TABLE IF NOT EXISTS squad_channels (
+  id TEXT PRIMARY KEY,
+  squad_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL DEFAULT 'text',
+  topic TEXT,
+  position INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS squad_channel_messages (
+  id TEXT PRIMARY KEY,
+  channel_id TEXT NOT NULL,
+  sender_id TEXT NOT NULL,
+  body TEXT,
+  attachment_url TEXT,
+  reply_to TEXT,
+  pinned INTEGER NOT NULL DEFAULT 0,
+  deleted INTEGER NOT NULL DEFAULT 0,
+  edited_at INTEGER,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS channel_reads (
+  channel_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  last_read_at INTEGER NOT NULL,
+  PRIMARY KEY (channel_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS warnings (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  moderator_id TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  severity TEXT NOT NULL DEFAULT 'warning',
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER,
+  acknowledged INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS appeals (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'suspension',
+  subject TEXT,
+  reason TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open',
+  resolution TEXT,
+  resolved_by TEXT,
+  created_at INTEGER NOT NULL,
+  resolved_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS moderation_notes (
+  id TEXT PRIMARY KEY,
+  subject_user_id TEXT NOT NULL,
+  author_id TEXT NOT NULL,
+  body TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS events (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  description TEXT,
+  game_slug TEXT,
+  host_id TEXT NOT NULL,
+  squad_id TEXT,
+  community_id TEXT,
+  starts_at INTEGER NOT NULL,
+  duration_min INTEGER NOT NULL DEFAULT 120,
+  max_players INTEGER,
+  visibility TEXT NOT NULL DEFAULT 'public',
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS event_attendees (
+  event_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'going',
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (event_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS game_suggestions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  platforms TEXT,
+  notes TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at INTEGER NOT NULL,
+  reviewed_by TEXT
+);
+
+CREATE TABLE IF NOT EXISTS news_posts (
+  id TEXT PRIMARY KEY,
+  author_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  tag TEXT,
+  published INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL
+);
+`;
 
 function migrate() {
   for (const [table, column, def] of MIGRATIONS) {
@@ -507,6 +681,7 @@ export async function initDb() {
   conn = fs.existsSync(DB_FILE) ? new SQL.Database(fs.readFileSync(DB_FILE)) : new SQL.Database();
   conn.exec('PRAGMA foreign_keys = ON;');
   conn.exec(SCHEMA);
+  conn.exec(EXTRA_SCHEMA);
   migrate();
   flush();
   const shutdown = () => {
