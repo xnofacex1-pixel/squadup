@@ -21,6 +21,8 @@ import notificationRoutes from './routes/notifications.js';
 import adminRoutes from './routes/admin.js';
 import supportRoutes from './routes/support.js';
 import uploadRoutes from './routes/uploads.js';
+import voiceRoutes from './routes/voice.js';
+import reportRoutes from './routes/reports.js';
 
 const PORT = Number(process.env.PORT || 3000);
 const app = express();
@@ -78,6 +80,8 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/support', supportRoutes);
 app.use('/api/uploads', uploadRoutes);
+app.use('/api/voice', voiceRoutes);
+app.use('/api/reports', reportRoutes);
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Endpoint not found.' }));
 
