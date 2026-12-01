@@ -7,7 +7,7 @@ import cookieParser from 'cookie-parser';
 import { initDb, flush, db, UPLOAD_DIR } from './db.js';
 import { attachUser, sessionUserFromToken, cleanupSessions } from './auth.js';
 import { initRealtime } from './realtime.js';
-import { HttpError, REGIONS, PLATFORMS, EXPERIENCE_LEVELS, REPORT_CATEGORIES } from './lib.js';
+import { HttpError, REGIONS, PLATFORMS, EXPERIENCE_LEVELS, REPORT_CATEGORIES, VR_HEADSETS, PLAY_STYLES, LANGUAGES, AVAILABILITY_SLOTS } from './lib.js';
 import { seedDatabase, ensureGames } from './seed.js';
 import { purgeTestData } from './cleanup.js';
 import { mailConfigured } from './mailer.js';
@@ -68,6 +68,10 @@ app.get('/api/meta', (req, res) => {
     platforms: PLATFORMS,
     experienceLevels: EXPERIENCE_LEVELS,
     reportCategories: REPORT_CATEGORIES,
+    vrHeadsets: VR_HEADSETS,
+    playStyles: PLAY_STYLES,
+    languages: LANGUAGES,
+    availabilitySlots: AVAILABILITY_SLOTS,
     mailConfigured: mailConfigured(),
     version: 1,
   });

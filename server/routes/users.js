@@ -97,6 +97,33 @@ router.get('/', requireActive, (req, res) => {
     clauses.push('u.experience = ?');
     params.push(experience);
   }
+  const vrHeadset = String(req.query.vrHeadset || '').trim();
+  if (vrHeadset) {
+    clauses.push('u.vr_headset = ?');
+    params.push(vrHeadset);
+  }
+  const language = String(req.query.language || '').trim();
+  if (language) {
+    clauses.push('u.language = ?');
+    params.push(language);
+  }
+  const playStyle = String(req.query.playStyle || '').trim();
+  if (playStyle === 'casual' || playStyle === 'competitive') {
+    clauses.push("(u.play_style = ? OR u.play_style = 'both')");
+    params.push(playStyle);
+  } else if (playStyle === 'both') {
+    clauses.push("u.play_style = 'both'");
+  }
+  const skill = String(req.query.skill || '').trim();
+  if (skill) {
+    clauses.push('COALESCE(u.skill_level, u.experience) = ?');
+    params.push(skill);
+  }
+  const availability = String(req.query.availability || '').trim();
+  if (availability) {
+    clauses.push('u.availability LIKE ?');
+    params.push(`%"${availability}"%`);
+  }
   if (status === 'online') {
     const online = onlineUserIds().filter((id) => id !== req.user.id);
     if (!online.length) return res.json({ ...paged([], 0, page, limit) });
@@ -389,6 +416,9 @@ router.patch('/me/settings', requireActive, (req, res) => {
       ['showGames', 'show_games'],
       ['showRegion', 'show_region'],
       ['showSocials', 'show_socials'],
+      ['showSteam', 'show_steam'],
+      ['showVr', 'show_vr'],
+      ['showAvailability', 'show_availability'],
     ]) {
       if (p[key] !== undefined) setUser(column, p[key] ? 1 : 0);
     }
