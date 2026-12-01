@@ -414,16 +414,13 @@ export function ensureOwner() {
       .all(byEmail.id);
 
     if (byEmail.role !== 'owner' || intruders.length) {
-      const promote = db.transaction(() => {
-        for (const row of intruders) {
-          db.prepare("UPDATE users SET role = 'user' WHERE id = ?").run(row.id);
-        }
-        db.prepare("UPDATE users SET role = 'owner', staff_since = COALESCE(staff_since, ?) WHERE id = ?").run(
-          now(),
-          byEmail.id
-        );
-      });
-      promote();
+      for (const row of intruders) {
+        db.prepare("UPDATE users SET role = 'user' WHERE id = ?").run(row.id);
+      }
+      db.prepare("UPDATE users SET role = 'owner', staff_since = COALESCE(staff_since, ?) WHERE id = ?").run(
+        now(),
+        byEmail.id
+      );
       const action = byEmail.role === 'owner' ? 'staff.owner.bootstrap' : 'staff.owner.transfer';
       console.log(
         `[staff] owner assigned from OWNER_EMAIL (${byEmail.id})` +
