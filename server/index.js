@@ -4,7 +4,7 @@ import http from 'node:http';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 
-import { initDb, flush, UPLOAD_DIR } from './db.js';
+import { initDb, flush, db, UPLOAD_DIR } from './db.js';
 import { attachUser, sessionUserFromToken, cleanupSessions } from './auth.js';
 import { initRealtime } from './realtime.js';
 import { HttpError, REGIONS, PLATFORMS, EXPERIENCE_LEVELS, REPORT_CATEGORIES } from './lib.js';
@@ -41,10 +41,24 @@ app.use((req, res, next) => {
 
 app.get('/api/health', (req, res) => res.json({ ok: true, time: Date.now() }));
 
+const catalogGames = () =>
+  db
+    .prepare('SELECT * FROM games ORDER BY sort ASC')
+    .all()
+    .map((g) => ({
+      id: g.id,
+      slug: g.slug,
+      name: g.name,
+      description: g.description,
+      genre: g.genre,
+      platforms: JSON.parse(g.platforms || '[]'),
+      accent: g.accent,
+      icon: g.icon,
+    }));
+
 app.get('/api/meta', (req, res) => {
-  const games = app.locals.games();
   res.json({
-    games,
+    games: catalogGames(),
     regions: REGIONS,
     platforms: PLATFORMS,
     experienceLevels: EXPERIENCE_LEVELS,
@@ -100,21 +114,6 @@ app.use((err, req, res, next) => {
 
 await initDb();
 seedDatabase();
-
-app.locals.games = () =>
-  (await import('./db.js')).db
-    .prepare('SELECT * FROM games ORDER BY sort ASC')
-    .all()
-    .map((g) => ({
-      id: g.id,
-      slug: g.slug,
-      name: g.name,
-      description: g.description,
-      genre: g.genre,
-      platforms: JSON.parse(g.platforms || '[]'),
-      accent: g.accent,
-      icon: g.icon,
-    }));
 
 const server = http.createServer(app);
 initRealtime(server, { getUserFromToken: sessionUserFromToken });
