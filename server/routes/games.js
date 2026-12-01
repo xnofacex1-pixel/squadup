@@ -1,6 +1,7 @@
 import express from 'express';
 import { db } from '../db.js';
-import { fail, pageParams, paged, parseJson, userCard } from '../lib.js';
+import { fail, pageParams, paged, parseJson } from '../lib.js';
+import { userCard } from '../query.js';
 import { requireActive } from '../auth.js';
 
 const router = express.Router();
