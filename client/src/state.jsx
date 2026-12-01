@@ -119,6 +119,14 @@ export function AppProvider({ children }) {
         return;
       }
       socketRef.current = ws;
+      // Bridge for WebRTC signalling (calls.jsx) so it reuses this authenticated socket.
+      window.__squadupSend = (payload) => {
+        try {
+          if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(payload));
+        } catch {
+          /* Socket closed; call code falls back to REST polling. */
+        }
+      };
 
       ws.onopen = () => {
         attempts.current = 0;

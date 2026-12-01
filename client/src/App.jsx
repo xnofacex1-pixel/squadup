@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
-import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   Bell,
   BookOpen,
@@ -37,6 +37,8 @@ import { Settings } from './pages/Settings.jsx';
 import { Admin } from './pages/Admin.jsx';
 import { Support } from './pages/Support.jsx';
 import { LegalPage } from './pages/Legal.jsx';
+import { CallProvider, CallOverlay, useCall } from './calls.jsx';
+import { errorMessage } from './api.js';
 
 const NAV = [
   { to: '/dashboard', label: 'Overview', icon: LayoutDashboard },
@@ -279,6 +281,34 @@ function GuestOnly({ children }) {
   return children;
 }
 
+function CallRoute() {
+  const { id } = useParams();
+  const { call, joinCall } = useCall();
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (!id || call?.id === id) return;
+    joinCall(id, { accept: true }).catch((err) =>
+      setError(errorMessage(err, 'This call has ended or is no longer available.')),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  return (
+    <Shell>
+      <div className="card center" style={{ padding: 48 }}>
+        <h2>{error ? 'Call unavailable' : 'Connecting to call…'}</h2>
+        <p className="muted">
+          {error || 'If your browser asks for microphone or camera access, allow it to join.'}
+        </p>
+        <div className="row" style={{ marginTop: 16, justifyContent: 'center' }}>
+          <Link to="/messages" className="btn">Back to messages</Link>
+        </div>
+      </div>
+    </Shell>
+  );
+}
+
 export default function App() {
   const { user, booting } = useApp();
   const location = useLocation();
@@ -290,7 +320,8 @@ export default function App() {
   }, [booting, user]);
 
   return (
-    <Routes>
+    <CallProvider>
+      <Routes>
       <Route path="/" element={home} />
       <Route path="/login" element={<GuestOnly><Login /></GuestOnly>} />
       <Route path="/signup" element={<GuestOnly><Signup /></GuestOnly>} />
@@ -324,6 +355,7 @@ export default function App() {
       <Route path="/settings" element={<RequireAuth><Settings /></RequireAuth>} />
       <Route path="/admin" element={<RequireAuth><Admin /></RequireAuth>} />
       <Route path="/support" element={<RequireAuth><Support /></RequireAuth>} />
+      <Route path="/calls/:id" element={<RequireAuth><CallRoute /></RequireAuth>} />
       <Route path="/terms" element={<LegalPage kind="terms" />} />
       <Route path="/privacy" element={<LegalPage kind="privacy" />} />
       <Route path="/guidelines" element={<LegalPage kind="guidelines" />} />
@@ -341,6 +373,8 @@ export default function App() {
           </Shell>
         }
       />
-    </Routes>
+      </Routes>
+      <CallOverlay />
+    </CallProvider>
   );
 }
