@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { useApp } from './state.jsx';
 import { Avatar, Badge, Button, IconButton, Loading, useToast } from './ui.jsx';
-import { Landing, Login, Signup, ForgotPassword, ResetPassword, VerifyEmail } from './pages/Auth.jsx';
+import { Landing, Login, Signup, ForgotPassword, ResetPassword } from './pages/Auth.jsx';
 import { Onboarding } from './pages/Onboarding.jsx';
 import { Dashboard } from './pages/Dashboard.jsx';
 import { FindPlayers } from './pages/Players.jsx';
@@ -34,7 +34,7 @@ import { GameLibrary } from './pages/Library.jsx';
 import { Notifications } from './pages/Notifications.jsx';
 import { Profile } from './pages/Profile.jsx';
 import { Settings } from './pages/Settings.jsx';
-import { Admin } from './pages/Admin.jsx';
+import { Owner } from './pages/Owner.jsx';
 import { Support } from './pages/Support.jsx';
 import { LegalPage } from './pages/Legal.jsx';
 import { CallProvider, CallOverlay, useCall } from './calls.jsx';
@@ -74,7 +74,7 @@ function Badge_count({ value }) {
 
 function Sidebar({ open, onClose }) {
   const { user, counts } = useApp();
-  const isAdmin = user?.role === 'admin';
+  const isStaff = !!user?.role && user.role !== 'user';
   const location = useLocation();
 
   useEffect(() => {
@@ -103,12 +103,12 @@ function Sidebar({ open, onClose }) {
               <Badge_count value={item.badge ? counts[item.badge] : 0} />
             </NavLink>
           ))}
-          {isAdmin && (
+          {isStaff && (
             <>
               <div className="nav-sep">Staff</div>
-              <NavLink to="/admin" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+              <NavLink to="/owner" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
                 <Shield />
-                <span>Admin Panel</span>
+                <span>Staff Console</span>
               </NavLink>
             </>
           )}
@@ -327,7 +327,6 @@ export default function App() {
       <Route path="/signup" element={<GuestOnly><Signup /></GuestOnly>} />
       <Route path="/forgot-password" element={<GuestOnly><ForgotPassword /></GuestOnly>} />
       <Route path="/reset-password" element={<ResetPassword />} />
-      <Route path="/verify-email" element={<VerifyEmail />} />
 
       <Route
         path="/onboarding"
@@ -353,7 +352,8 @@ export default function App() {
       <Route path="/profile" element={<RequireAuth><Profile /></RequireAuth>} />
       <Route path="/u/:username" element={<RequireAuth><Profile /></RequireAuth>} />
       <Route path="/settings" element={<RequireAuth><Settings /></RequireAuth>} />
-      <Route path="/admin" element={<RequireAuth><Admin /></RequireAuth>} />
+      <Route path="/owner" element={<RequireAuth><Owner /></RequireAuth>} />
+      <Route path="/admin" element={<Navigate to="/owner" replace />} />
       <Route path="/support" element={<RequireAuth><Support /></RequireAuth>} />
       <Route path="/calls/:id" element={<RequireAuth><CallRoute /></RequireAuth>} />
       <Route path="/terms" element={<LegalPage kind="terms" />} />

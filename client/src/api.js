@@ -252,3 +252,42 @@ export const voiceApi = {
   setState: (roomKey, body) => api.patch(`/voice/${roomKey}/state`, body),
   signal: (roomKey, body) => api.post(`/voice/${roomKey}/signal`, body),
 };
+
+export const securityApi = {
+  sessions: () => api.get('/security/sessions'),
+  revokeSession: (id) => api.del(`/security/sessions/${encodeURIComponent(id)}`),
+  revokeOthers: () => api.post('/security/sessions/revoke-others'),
+  twoFactor: () => api.get('/security/2fa'),
+  startTwoFactor: () => api.post('/security/2fa/setup'),
+  enableTwoFactor: (body) => api.post('/security/2fa/enable', body),
+  disableTwoFactor: (body) => api.post('/security/2fa/disable', body),
+  backupCodes: () => api.post('/security/2fa/backup-codes'),
+  setPresence: (body) => api.patch('/security/presence', body),
+};
+
+export const ownerApi = {
+  me: () => api.get('/owner/me'),
+  overview: () => api.get('/owner/overview'),
+  members: (query) => api.get('/owner/members', query),
+  member: (id) => api.get(`/owner/members/${id}`),
+  setMemberState: (id, body) => api.post(`/owner/members/${id}/state`, body),
+  warnMember: (id, body) => api.post(`/owner/members/${id}/warn`, body),
+  noteMember: (id, body) => api.post(`/owner/members/${id}/note`, body),
+  revokeSessions: (id) => api.post(`/owner/members/${id}/revoke-sessions`),
+  staff: () => api.get('/owner/staff'),
+  setRole: (id, role) => api.post(`/owner/staff/${id}/role`, { role }),
+  setBadge: (id, badge) => api.patch(`/owner/staff/${id}/badge`, { badge }),
+  roles: () => api.get('/owner/roles'),
+  createRole: (body) => api.post('/owner/roles', body),
+  updateRole: (key, body) => api.patch(`/owner/roles/${key}`, body),
+  deleteRole: (key) => api.del(`/owner/roles/${key}`),
+  audit: (query) => api.get('/owner/audit', query),
+  warnings: () => api.get('/owner/warnings'),
+  appeals: () => api.get('/owner/appeals'),
+  submitAppeal: (body) => api.post('/owner/appeals', body),
+  decideAppeal: (id, body) => api.patch(`/owner/appeals/${id}`, body),
+  suggestions: () => api.get('/owner/suggestions'),
+  reviewSuggestion: (id, status) => api.patch(`/owner/suggestions/${id}`, { status }),
+  tickets: (query) => api.get('/owner/tickets', query),
+  updateTicket: (id, body) => api.patch(`/owner/tickets/${id}`, body),
+};
